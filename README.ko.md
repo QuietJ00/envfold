@@ -6,6 +6,43 @@ AI가 읽을 수 있도록 여러 환경의 상태, 가능한 행동, 변경점�
 
 ![Envfold 데모](docs/studio.png)
 
+## GPT와 Gemini에 자동으로 연결하기
+
+사용자는 앱에 평소처럼 요청합니다. 앱이 도구를 호출하면 Envfold가 **도구 결과가 모델로 다시 들어가는 시점**에 긴 텍스트를 줄입니다. 사용자가 매번 파일을 올리거나 변환할 필요가 없습니다. 기존 도구의 실행 권한과 승인 절차는 앱이 관리합니다.
+
+```sh
+npm install github:QuietJ00/envfold#v0.2.0 openai @google/genai
+```
+
+```js
+import OpenAI from 'openai'
+import { GoogleGenAI } from '@google/genai'
+import { withEnvfold } from 'envfold/agent'
+
+const options = { budget: 768, onReport: r => console.log(r.before, r.after) }
+// 사용 중인 클라이언트 하나를 선택합니다.
+const gpt = withEnvfold(new OpenAI(), options)
+const gemini = withEnvfold(new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }), options)
+```
+
+이후 앱의 기존 호출에서 감싼 클라이언트를 사용하세요. OpenAI Responses의 function_call_output, Chat Completions의 tool 메시지, Gemini generateContent와 generateContentStream의 functionResponse.response.output을 처리합니다. 사용자 지시문, 도구 정의, 호출 ID는 유지합니다. 자체 압축에 LLM을 추가 호출하지 않습니다. 예제와 테스트는 [여기](test/agent.test.js)에 있습니다.
+
+기본 128토큰 이상인 결과에서 축약본이 실제로 작을 때만 교체합니다. 한도는 결과 항목별 축약 목표입니다. 처리할 수 없거나 작은 항목은 원본을 그대로 전달하므로 개인정보 차단 용도로 쓰지 마세요. 정확한 원문, 좌표, 선택자와 원본 ID가 필요한 작업에는 축약을 피하세요. 앱 자체에 이 라이브러리를 연결하거나 MCP를 등록해야 합니다. 일반 ChatGPT나 Gemini 웹사이트에는 자동으로 적용되지 않습니다.
+
+### 명령 하나로 질문하기
+
+```sh
+envfold ask "결제할 때 어떤 항목이 필수야?" --source ./examples/checkout.html --dry-run
+```
+
+위 명령은 모델로 보낼 내용을 로컬에서 미리 보여 줍니다. 실제 사용 시 ENVFOLD_SOURCE, ENVFOLD_PROVIDER(openai 또는 gemini), ENVFOLD_MODEL과 해당 서비스의 OPENAI_API_KEY 또는 GEMINI_API_KEY를 실행 환경에 한 번 설정하세요. 이후에는 아래처럼 요청합니다.
+
+```sh
+envfold ask "결제할 때 어떤 항목이 필수야?" --stats
+```
+
+실행하면 지정한 소스에서 추려낸 내용과 질문이 해당 서비스에 전송되며 API 사용료가 발생할 수 있습니다. 이 명령은 읽고 답하는 용도입니다. 예제 결제 화면의 도구 결과가 378에서 129토큰으로 줄었습니다. o200k_base로 표시 문구까지 측정한 값이며 전체 요청, Gemini 과금 토큰 수 또는 응답 속도 개선율과 다릅니다.
+
 ## 바로 실행하기
 
 브라우저에서는 예제를 선택하거나 파일을 끌어 놓으세요. 비교 기준을 설정하고 원본을 바꾸면 변경점 탭에서 차이를 볼 수 있습니다. 릴리스의 HTML 파일을 저장해 인터넷 없이 열 수도 있습니다.
@@ -13,7 +50,7 @@ AI가 읽을 수 있도록 여러 환경의 상태, 가능한 행동, 변경점�
 터미널은 Node.js 22.13 이상이 필요합니다.
 
 ```sh
-npm install -g github:QuietJ00/envfold#v0.1.0
+npm install -g github:QuietJ00/envfold#v0.2.0
 echo '<button id="pay">결제하기</button>' | envfold -
 envfold https://example.org --budget 512 --stats
 envfold . --goal "package" --json

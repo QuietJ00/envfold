@@ -18,6 +18,9 @@ async function main() {
       port: string,
       render: flag,
       auto: flag,
+      provider: string,
+      model: string,
+      "dry-run": flag,
       json: flag,
       stats: flag,
       help: { ...flag, short: "h" },
@@ -25,10 +28,11 @@ async function main() {
     },
   });
   const [command, ...rest] = positionals;
-  if (v.version) return console.log("0.1.0");
+  if (v.version) return console.log("0.2.0");
   if (v.help || (!command && process.stdin.isTTY))
     return console.log(`Envfold · local context for agents
   envfold <file|directory|URL|-> [--render] [--json] [--stats]
+  envfold ask "task" --source <target> --provider openai|gemini --model <id> [--dry-run]
   envfold auto [target]       Discover and interpret current workspace or target
   envfold watch [target]      Emit snapshots and changes automatically
   envfold diff <before> <after>
@@ -65,6 +69,19 @@ async function main() {
     ...v,
     budget: v.budget === undefined ? undefined : Number(v.budget),
   };
+  if (command === "ask") {
+    const { ask } = await import("./ask.js");
+    const response = await ask(rest.join(" "), options);
+    if (v.stats)
+      console.error(
+        JSON.stringify({ context: response.stats, usage: response.usage }),
+      );
+    return console.log(
+      v.json || v["dry-run"]
+        ? JSON.stringify(response, null, 2)
+        : response.answer,
+    );
+  }
   function output(next, prev) {
     const result = prev ? diff(prev, next) : next;
     if (v.stats) console.error(JSON.stringify(next.stats));

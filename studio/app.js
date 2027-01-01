@@ -163,7 +163,7 @@ function localize() {
     : "<h3>1. Bring your data</h3><p>Pick a sample, paste text or open a file. Override auto detection beside Source. Binary files and files over 1 MiB get metadata only.</p><h3>2. Choose what matters</h3><p>Keyword matches rank first. Counts and budget apply to Text. JSON and Diff add detail. Review sensitive values before sharing.</p><h3>3. Track change</h3><p>Set a baseline, edit the source and switch to Diff. Use the custom device sample to describe your own environment. Actions are descriptive only.</p>";
   const code = document.createElement("code");
   code.textContent =
-    "npm install -g github:QuietJ00/envfold#v0.1.0\nenvfold auto --budget 512\nenvfold mcp --auto --source ./project";
+    "npm install -g github:QuietJ00/envfold#v0.2.0\nenvfold auto --budget 512\nenvfold mcp --auto --source ./project";
   $("#instructions").append(code);
   render();
 }

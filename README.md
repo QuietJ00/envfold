@@ -1,17 +1,60 @@
 # Envfold
 
-Give an AI agent a compact view of what it can see, what it can do and what changed. Run locally through the CLI, JavaScript SDK, MCP or an offline browser.
+Give an AI agent a compact view of what it can see, what it can do and what changed. Compress tool results locally before the next OpenAI or Gemini call, or serve observations through MCP.
 
 [**Open Context studio**](https://quietj00.github.io/envfold/) · [한국어](README.ko.md) · [Download](https://github.com/QuietJ00/envfold/releases/latest) · [Source schema](docs/source.schema.json) · [MIT](LICENSE)
 
 ![Context studio showing 378 input tokens and 125 output tokens for a checkout page](docs/studio.png)
+
+## Put Envfold inside an agent
+
+Wrap the SDK client once. The user asks a normal question. When your agent feeds a long tool result back to the model, Envfold ranks it using the latest user text and replaces it only if the compact version is smaller. The transform runs locally with no extra model round trip.
+
+```sh
+npm install github:QuietJ00/envfold#v0.2.0 openai @google/genai
+```
+
+```js
+import OpenAI from 'openai'
+import { GoogleGenAI } from '@google/genai'
+import { withEnvfold } from 'envfold/agent'
+
+const options = { budget: 768, onReport: r => console.log(r.before, r.after) }
+// Use the client for your provider.
+const gpt = withEnvfold(new OpenAI(), options)
+const gemini = withEnvfold(new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }), options)
+```
+
+Keep using the wrapped client in the existing tool loop. See [the integration test](test/agent.test.js) for requests sent through both official SDKs to a local HTTP fixture. For custom transports, call `optimizeRequest(body, options)` before serialization.
+
+| SDK method | Eligible fields |
+| --- | --- |
+| OpenAI responses.create | function_call_output.output text |
+| OpenAI chat.completions.create | tool message content text |
+| Gemini models.generateContent and generateContentStream | functionResponse.response.output text or JSON |
+
+Instructions, call IDs, non-text parts and tool definitions stay in place. The default minimum is 128 o200k_base tokens per result. Small, unparseable, oversized and non-shrinking outputs pass through. The budget targets each replacement. This is a lossy transform. Avoid it for tools that need exact text, raw IDs or selectors. Your host controls tool execution and approvals. The integration runs inside your app or through a configured MCP client. It does not modify public chat websites.
+
+### Ask directly
+
+```sh
+envfold ask "Which fields are required?" --source ./examples/checkout.html --dry-run
+```
+
+This previews the request locally. Set ENVFOLD_SOURCE, ENVFOLD_PROVIDER (openai or gemini), ENVFOLD_MODEL and the matching OPENAI_API_KEY or GEMINI_API_KEY once in your environment. Then run the following from your shell.
+
+```sh
+envfold ask "Which fields are required?" --stats
+```
+
+A live call sends your task and selected observations to that provider and can incur API charges. This command answers questions without executing predicted actions. On the bundled checkout example the middleware reduces the tool payload from 378 to 129 o200k_base tokens including its marker. This excludes the rest of the request and does not measure Gemini billing, model quality or network latency.
 
 ## Try it
 
 Use Node.js 22.13+ and npm. The browser demo also works by opening the release HTML file directly. No model, telemetry or API key required.
 
 ```sh
-npm install -g github:QuietJ00/envfold#v0.1.0
+npm install -g github:QuietJ00/envfold#v0.2.0
 echo '<button id="pay">Place order</button>' | envfold -
 envfold . --budget 400 --goal "package"
 envfold studio
@@ -72,7 +115,7 @@ A module can export a default function accepting a target string and returning a
 
 ### JavaScript
 
-Install locally with `npm install github:QuietJ00/envfold#v0.1.0`. Import from `envfold/core` for bundlers in the browser.
+Install locally with `npm install github:QuietJ00/envfold#v0.2.0`. Import from `envfold/core` for bundlers in the browser.
 
 ```js
 import { frame, inspect, track } from 'envfold'
