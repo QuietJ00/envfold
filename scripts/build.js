@@ -53,3 +53,17 @@ writeFileSync(
     notices.replaceAll("--", "- -") +
     "-->",
 );
+
+// Standalone runtime survives npm's temporary npx checkout being removed.
+const { mkdirSync } = await import("node:fs");
+mkdirSync("runtime", { recursive: true });
+await build({
+  entryPoints: ["src/hook-engine.js"],
+  platform: "node",
+  format: "cjs",
+  target: "node22",
+  bundle: true,
+  minify: true,
+  outfile: "runtime/engine.cjs",
+  footer: { js: "/*\n" + notices.replaceAll("*/", "* /") + "\n*/" },
+});

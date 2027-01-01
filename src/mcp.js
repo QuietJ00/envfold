@@ -5,7 +5,7 @@ import { createObserver, observe, fold, diff } from "./index.js";
 export async function serve({ source, adapter, auto }) {
   const scan = createObserver();
   if (auto) source ??= ".";
-  const server = new McpServer({ name: "envfold", version: "0.3.0" });
+  const server = new McpServer({ name: "envfold", version: "0.4.0" });
   const snapshots = new Map();
   server.registerTool(
     "envfold_observe",

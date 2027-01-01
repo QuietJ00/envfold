@@ -4,6 +4,40 @@ Give an AI agent a compact view of what it can see, what it can do and what chan
 
 [**Open Context studio**](https://quietj00.github.io/envfold/) · [한국어](README.ko.md) · [Download](https://github.com/QuietJ00/envfold/releases/latest) · [Source schema](docs/source.schema.json) · [MIT](LICENSE)
 
+## Install once for supported agents
+
+Use macOS or Linux with Node.js 22.13+, npm and Git. Run the following once.
+
+```sh
+npx --yes github:QuietJ00/envfold#v0.4.0 install
+```
+
+Restart detected clients. **In Codex, review and trust the new hook once with `/hooks`.** Respect any other client review prompts. Then ask normally. You can switch models inside the same client without changing the integration.
+
+Try asking your agent to use its shell to read examples/checkout.html and identify the required checkout fields. Once a supported tool returns a long HTML page, Envfold shortens it locally before the next inference request. Conversations that never use these tools are unaffected.
+
+| Client | Eligible results | Default user config |
+|---|---|---|
+| Codex | Bash | ~/.codex/hooks.json |
+| Claude Code | Bash stdout, WebFetch and selected MCP text | ~/.claude/settings.json |
+| Gemini CLI | Shell and web text tool results | ~/.gemini/settings.json |
+| OpenCode | bash, webfetch, websearch | ~/.config/opencode/plugins/envfold.js |
+| Pi | bash text | ~/.pi/agent/extensions/envfold.js |
+
+Preview, inspect, or remove the integration with these commands.
+
+```sh
+npx --yes github:QuietJ00/envfold#v0.4.0 install --dry-run
+npx --yes github:QuietJ00/envfold#v0.4.0 status
+npx --yes github:QuietJ00/envfold#v0.4.0 uninstall
+```
+
+- Use `install --all` to prepare user settings for all five clients, even those installed later. Use `--clients codex,claude` to target a subset during installation or removal. Setup preserves unrelated entries and stops on conflicting local edits.
+- Automatic mode considers complete HTML pages, formatted JSON and repeated lines of at least 512 characters and 256 tokens. It only substitutes a result when the candidate saves over 64 tokens and at least 20%. HTML views omit markup. Launch a client with `ENVFOLD_OFF=1` for raw outputs.
+- Codex and Gemini CLI use post-execution feedback to replace the original result. Clients may show a blocked-result notice. Nested code-mode calls can reject the feedback. No hook authorizes, modifies or prevents execution of the underlying command.
+- Runtime files live in `~/.envfold/auto`. A local count log records client names and token counts only, capped at about 1 MiB. Status reports configuration and rewrite counts separately. Client trust and model billing are outside those counts.
+- The installer does not affect standalone ChatGPT, Claude or Gemini chat apps, browser chats or unrelated API traffic. For clients you develop, use the SDK or proxy below.
+
 ![Context studio showing 378 input tokens and 125 output tokens for a checkout page](docs/studio.png)
 
 ## Connect once, keep your model
@@ -11,7 +45,7 @@ Give an AI agent a compact view of what it can see, what it can do and what chan
 Envfold sits between a tool and the next inference request. A user asks the agent a normal question. The app runs its tools, Envfold shortens eligible observations locally and the model receives the result. No extra inference step. Choose one integration below.
 
 ```sh
-npm install github:QuietJ00/envfold#v0.3.0
+npm install github:QuietJ00/envfold#v0.4.0
 ```
 
 ### Wrap any text tool
@@ -98,7 +132,7 @@ Without dry-run the question and selected observations go to the provider and ma
 Use Node.js 22.13+ and npm. The browser demo also works by opening the release HTML file directly. No model, telemetry or API key required.
 
 ```sh
-npm install -g github:QuietJ00/envfold#v0.3.0
+npm install -g github:QuietJ00/envfold#v0.4.0
 echo '<button id="pay">Place order</button>' | envfold -
 envfold . --budget 400 --goal "package"
 envfold studio
@@ -159,7 +193,7 @@ A module can export a default function accepting a target string and returning a
 
 ### JavaScript
 
-Install locally with `npm install github:QuietJ00/envfold#v0.3.0`. Import from `envfold/core` for bundlers in the browser.
+Install locally with `npm install github:QuietJ00/envfold#v0.4.0`. Import from `envfold/core` for bundlers in the browser.
 
 ```js
 import { frame, inspect, track } from 'envfold'

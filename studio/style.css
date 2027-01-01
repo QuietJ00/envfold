@@ -693,3 +693,19 @@ dialog::backdrop {
     font-size: 19px;
   }
 }
+
+#setup {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--stroke);
+}
+#copyInstall {
+  margin: 12px 0;
+}
+#setup p:last-child {
+  font-size: 12px;
+}
+dialog .bar {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+}

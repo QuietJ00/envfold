@@ -57,7 +57,7 @@ each("[data-i]", (el) =>
 );
 const dictionary = {
   studio: ["Playground", "플레이그라운드"],
-  guide: ["Quick guide", "사용 가이드"],
+  guide: ["Install & guide", "설치 및 가이드"],
   theme: ["Toggle theme", "테마 전환"],
   title: ["Context studio", "컨텍스트 스튜디오"],
   subtitle: [
@@ -159,12 +159,37 @@ function localize() {
   );
   sample.selectedIndex = -1;
   $("#instructions").innerHTML = lang
-    ? "<h3>1. 입력하기</h3><p>예제를 고르거나 파일을 열고 원본을 편집하세요. 자동 감지와 형식 선택을 지원합니다. 1 MiB를 넘는 파일과 바이너리는 메타데이터만 처리합니다.</p><h3>2. 우선순위와 한도</h3><p>키워드가 일치하는 요소가 앞에 옵니다. 토큰 수와 한도는 텍스트 결과 기준입니다. JSON과 변경점에는 추가 정보가 들어갑니다. 민감한 값은 직접 확인하세요.</p><h3>3. 변경점 비교</h3><p>비교 기준 설정 후 원본을 수정하고 변경점을 누르세요. 장치 예제의 nodes에 원하는 환경을 정의할 수 있습니다. 행동은 설명만 제공됩니다.</p><h3>4. 모델 연결</h3><p>기존 도구 함수를 감싸거나 로컬 프록시를 연결하세요. 아래 예시는 Ollama용입니다. 앱의 호스트를 http://127.0.0.1:4318로 설정하세요.</p>"
-    : "<h3>1. Bring your data</h3><p>Pick a sample, paste text or open a file. Override auto detection beside Source. Binary files and files over 1 MiB get metadata only.</p><h3>2. Choose what matters</h3><p>Keyword matches rank first. Counts and budget apply to Text. JSON and Diff add detail. Review sensitive values before sharing.</p><h3>3. Track change</h3><p>Set a baseline, edit the source and switch to Diff. Use the custom device sample to describe your own environment. Actions are descriptive only.</p><h3>4. Connect your model</h3><p>Wrap a tool or route your client through the proxy. For the Ollama example below, set your client host to http://127.0.0.1:4318.</p>";
+    ? "<h3>1. 입력하기</h3><p>예제를 고르거나 파일을 열고 원본을 편집하세요. 자동 감지와 형식 선택을 지원합니다. 1 MiB를 넘는 파일과 바이너리는 메타데이터만 처리합니다.</p><h3>2. 우선순위와 한도</h3><p>키워드가 일치하는 요소가 앞에 옵니다. 토큰 수와 한도는 텍스트 결과 기준입니다. JSON과 변경점에는 추가 정보가 들어갑니다. 민감한 값은 직접 확인하세요.</p><h3>3. 변경점 비교</h3><p>비교 기준 설정 후 원본을 수정하고 변경점을 누르세요. 장치 예제의 nodes에 원하는 환경을 정의할 수 있습니다. 행동은 설명만 제공됩니다.</p>"
+    : "<h3>1. Bring your data</h3><p>Pick a sample, paste text or open a file. Override auto detection beside Source. Binary files and files over 1 MiB get metadata only.</p><h3>2. Choose what matters</h3><p>Keyword matches rank first. Counts and budget apply to Text. JSON and Diff add detail. Review sensitive values before sharing.</p><h3>3. Track change</h3><p>Set a baseline, edit the source and switch to Diff. Use the custom device sample to describe your own environment. Actions are descriptive only.</p>";
+  const panel = document.createElement("section");
+  panel.id = "setup";
+  panel.innerHTML = lang
+    ? "<h3>도구 결과 자동 압축</h3><p>macOS와 Linux에서 Node.js 22.13 이상이 필요합니다. 아래 명령을 터미널에서 한 번 실행하면 감지된 Codex, Claude Code, Gemini CLI, OpenCode, Pi의 사용자 설정에 연결됩니다.</p>"
+    : "<h3>Automatic tool compression</h3><p>Run once in a terminal on macOS or Linux with Node.js 22.13+. This adds user-level integrations for detected Codex, Claude Code, Gemini CLI, OpenCode and Pi clients.</p>";
   const code = document.createElement("code");
-  code.textContent =
-    "npm install -g github:QuietJ00/envfold#v0.3.0\nenvfold proxy --upstream http://127.0.0.1:11434\nenvfold mcp --auto --source ./project";
-  $("#instructions").append(code);
+  code.textContent = "npx --yes github:QuietJ00/envfold#v0.4.0 install";
+  const copy = document.createElement("button");
+  copy.id = "copyInstall";
+  copy.className = "primary";
+  copy.append(icon(Copy, 15), lang ? "설치 명령 복사" : "Copy install command");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      copy.textContent = t("copied");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      copy.textContent = t("manual");
+    }
+  };
+  const note = document.createElement("p");
+  note.textContent = lang
+    ? "앱을 다시 열고 Codex에서는 /hooks에서 한 번 승인하세요. 웹 채팅과 일반 데스크톱 채팅에는 적용되지 않습니다."
+    : "Restart your clients. Review the hook once in Codex via /hooks. Standalone chat websites and desktop chat apps are unaffected.";
+  panel.append(code, copy, note);
+  $("#instructions").prepend(panel);
   render();
 }
 const escape = (s) =>

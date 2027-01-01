@@ -1,6 +1,6 @@
 {
   "name": "envfold",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Turn web pages, files, API specs and terminal output into compact, diffable context for AI agents. CLI, MCP and offline playground.",
   "license": "MIT",
   "type": "module",
@@ -18,7 +18,8 @@
     "src",
     "examples",
     "docs/index.html",
-    "README.ko.md"
+    "README.ko.md",
+    "runtime"
   ],
   "engines": {
     "node": ">=22.13.0"
@@ -44,6 +45,7 @@
     "@google/genai": "^3.12.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "gpt-tokenizer": "^4.1.2",
+    "jsonc-parser": "^3.3.1",
     "openai": "^7.83.0",
     "parse5": "^8.1.1",
     "playwright-core": "^1.66.1",

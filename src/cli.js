@@ -18,6 +18,8 @@ async function main() {
       port: string,
       render: flag,
       auto: flag,
+      all: flag,
+      clients: string,
       provider: string,
       endpoint: string,
       upstream: string,
@@ -31,9 +33,11 @@ async function main() {
     },
   });
   const [command, ...rest] = positionals;
-  if (v.version) return console.log("0.3.0");
+  if (v.version) return console.log("0.4.0");
   if (v.help || (!command && process.stdin.isTTY))
     return console.log(`Envfold · local context for agents
+  envfold install [--all | --clients codex,claude,gemini,opencode,pi] [--dry-run]
+  envfold status | uninstall
   envfold <file|directory|URL|-> [--render] [--json] [--stats]
   envfold ask "task" --source <target> --model <id> [--endpoint URL | --provider name-or-module] [--dry-run]
   envfold proxy --upstream <origin> [--port 4318] [--field events.*.output]
@@ -50,6 +54,39 @@ async function main() {
   --adapter sqlite|ocr|pdf|desktop   Schema or macOS on-device readers
   --adapter ./trusted.mjs   Run a local ES module's default function on the target
   --render                  Use installed Chrome for a trusted URL`);
+  if (["install", "status", "uninstall"].includes(command)) {
+    if (rest.length || (v.all && v.clients))
+      throw Error("Use --all or --clients, not both");
+    const { integrate } = await import("./install.js");
+    const report = integrate(command, v);
+    if (v.json) return console.log(JSON.stringify(report, null, 2));
+    console.log("Envfold · " + command + (report.dryRun ? " · preview" : ""));
+    for (const { client, status, path, counts } of report.results)
+      console.log(
+        client +
+          " · " +
+          status +
+          (path ? " · " + path : "") +
+          (counts
+            ? " · " +
+              counts.rewrites +
+              " compact results · " +
+              ((counts.input ?? 0) - (counts.output ?? 0)) +
+              " estimated tokens saved"
+            : ""),
+      );
+    if (!report.results.length)
+      console.log(
+        command === "install"
+          ? "No supported clients detected. Use --all to prepare future installs."
+          : "Nothing installed.",
+      );
+    if (command === "install" && report.results.length)
+      console.log(
+        "Restart the selected clients. Review new hooks if prompted. In Codex use /hooks to trust Envfold once.",
+      );
+    return;
+  }
   if (command === "studio") {
     const html = await readFile(new URL("../docs/index.html", import.meta.url));
     const server = createServer((req, res) => {

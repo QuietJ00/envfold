@@ -43,6 +43,7 @@ try {
     document.getElementById("result").textContent.includes("inventory"),
   );
   await page.click("#help");
+  assert.match(await page.innerText("#setup code"), /envfold#v0\.4\.0 install/);
   await page.click("#close");
   console.log("Studio checks passed");
 } finally {
