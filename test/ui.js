@@ -1,3 +1,5 @@
+import { registry } from "../src/clients.js";
+import pkg from "../package.json" with { type: "json" };
 import { chromium } from "playwright-core";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,7 +45,13 @@ try {
     document.getElementById("result").textContent.includes("inventory"),
   );
   await page.click("#help");
-  assert.match(await page.innerText("#setup code"), /envfold#v0\.4\.0 install/);
+  assert.equal(
+    await page.innerText("#setup code"),
+    `npx --yes github:QuietJ00/envfold#v${pkg.version} install`,
+  );
+  const help = await page.innerText("#setup");
+  for (const client of Object.values(registry))
+    assert(help.includes(client.label));
   await page.click("#close");
   console.log("Studio checks passed");
 } finally {

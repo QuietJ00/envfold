@@ -1,3 +1,4 @@
+import pkg from "../package.json" with { type: "json" };
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { createObserver, observe, fold, diff } from "./index.js";
 export async function serve({ source, adapter, auto }) {
   const scan = createObserver();
   if (auto) source ??= ".";
-  const server = new McpServer({ name: "envfold", version: "0.4.0" });
+  const server = new McpServer({ name: "envfold", version: pkg.version });
   const snapshots = new Map();
   server.registerTool(
     "envfold_observe",

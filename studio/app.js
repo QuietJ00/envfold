@@ -1,3 +1,5 @@
+import { registry } from "../src/clients.js";
+import { version } from "../package.json";
 import { fold, diff, MAX_BYTES, decodeBytes } from "../src/core.js";
 import {
   createElement,
@@ -163,11 +165,14 @@ function localize() {
     : "<h3>1. Bring your data</h3><p>Pick a sample, paste text or open a file. Override auto detection beside Source. Binary files and files over 1 MiB get metadata only.</p><h3>2. Choose what matters</h3><p>Keyword matches rank first. Counts and budget apply to Text. JSON and Diff add detail. Review sensitive values before sharing.</p><h3>3. Track change</h3><p>Set a baseline, edit the source and switch to Diff. Use the custom device sample to describe your own environment. Actions are descriptive only.</p>";
   const panel = document.createElement("section");
   panel.id = "setup";
+  const names = Object.values(registry)
+    .map((client) => client.label)
+    .join(", ");
   panel.innerHTML = lang
-    ? "<h3>도구 결과 자동 압축</h3><p>macOS와 Linux에서 Node.js 22.13 이상이 필요합니다. 아래 명령을 터미널에서 한 번 실행하면 감지된 Codex, Claude Code, Gemini CLI, OpenCode, Pi의 사용자 설정에 연결됩니다.</p>"
-    : "<h3>Automatic tool compression</h3><p>Run once in a terminal on macOS or Linux with Node.js 22.13+. This adds user-level integrations for detected Codex, Claude Code, Gemini CLI, OpenCode and Pi clients.</p>";
+    ? `<h3>도구 결과 자동 압축</h3><p>macOS와 Linux에서 Node.js 22.13 이상, npm과 Git이 필요합니다. 아래 명령을 한 번 실행하면 다음 도구 중 감지된 앱에 연결됩니다.</p><p>${names}</p>`
+    : `<h3>Automatic tool compression</h3><p>Run once on macOS or Linux with Node.js 22.13+, npm and Git. Setup connects the following clients when detected.</p><p>${names}</p>`;
   const code = document.createElement("code");
-  code.textContent = "npx --yes github:QuietJ00/envfold#v0.4.0 install";
+  code.textContent = `npx --yes github:QuietJ00/envfold#v${version} install`;
   const copy = document.createElement("button");
   copy.id = "copyInstall";
   copy.className = "primary";
@@ -186,8 +191,8 @@ function localize() {
   };
   const note = document.createElement("p");
   note.textContent = lang
-    ? "앱을 다시 열고 Codex에서는 /hooks에서 한 번 승인하세요. 웹 채팅과 일반 데스크톱 채팅에는 적용되지 않습니다."
-    : "Restart your clients. Review the hook once in Codex via /hooks. Standalone chat websites and desktop chat apps are unaffected.";
+    ? "앱을 다시 열고 Codex 설정의 Hooks 또는 /hooks에서 한 번 승인하세요. 웹 채팅과 일반 데스크톱 채팅에는 적용되지 않습니다."
+    : "Restart your clients. Review the hook once in Codex via Settings → Hooks or /hooks. Standalone chat websites and desktop chat apps are unaffected.";
   panel.append(code, copy, note);
   $("#instructions").prepend(panel);
   render();

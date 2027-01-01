@@ -9,34 +9,42 @@ Give an AI agent a compact view of what it can see, what it can do and what chan
 Use macOS or Linux with Node.js 22.13+, npm and Git. Run the following once.
 
 ```sh
-npx --yes github:QuietJ00/envfold#v0.4.0 install
+npx --yes github:QuietJ00/envfold#v0.5.0 install
 ```
 
-Restart detected clients. **In Codex, review and trust the new hook once with `/hooks`.** Respect any other client review prompts. Then ask normally. You can switch models inside the same client without changing the integration.
+Restart detected clients. **In Codex, review and trust the hook once in Settings → Hooks (desktop) or `/hooks` (CLI).** Respect any other client review prompts. Then ask normally. You can switch models inside the same client without changing the integration.
 
 Try asking your agent to use its shell to read examples/checkout.html and identify the required checkout fields. Once a supported tool returns a long HTML page, Envfold shortens it locally before the next inference request. Conversations that never use these tools are unaffected.
 
 | Client | Eligible results | Default user config |
 |---|---|---|
-| Codex | Bash | ~/.codex/hooks.json |
-| Claude Code | Bash stdout, WebFetch and selected MCP text | ~/.claude/settings.json |
+| Codex (desktop, CLI) | Bash | ~/.codex/hooks.json |
+| Claude Code (local) | Bash stdout, WebFetch and selected MCP text | ~/.claude/settings.json |
 | Gemini CLI | Shell and web text tool results | ~/.gemini/settings.json |
+| [Antigravity](https://antigravity.google/docs/hooks/?tab=ide) (App, IDE, CLI) | Commands, file reads, web and selected MCP text | ~/.gemini/config/hooks.json |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-configuration) | Successful shell, view, web and selected MCP results | ~/.copilot/hooks/envfold.json |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) | Local shell, file, web and selected MCP text | ~/.qwen/settings.json |
+| [Cursor](https://cursor.com/docs/agent/hooks) | Local MCP text only | ~/.cursor/hooks.json |
 | OpenCode | bash, webfetch, websearch | ~/.config/opencode/plugins/envfold.js |
 | Pi | bash text | ~/.pi/agent/extensions/envfold.js |
 
 Preview, inspect, or remove the integration with these commands.
 
 ```sh
-npx --yes github:QuietJ00/envfold#v0.4.0 install --dry-run
-npx --yes github:QuietJ00/envfold#v0.4.0 status
-npx --yes github:QuietJ00/envfold#v0.4.0 uninstall
+npx --yes github:QuietJ00/envfold#v0.5.0 install --dry-run
+npx --yes github:QuietJ00/envfold#v0.5.0 status
+npx --yes github:QuietJ00/envfold#v0.5.0 uninstall
 ```
 
-- Use `install --all` to prepare user settings for all five clients, even those installed later. Use `--clients codex,claude` to target a subset during installation or removal. Setup preserves unrelated entries and stops on conflicting local edits.
+- Use `install --all` to prepare user settings for all nine clients, even those installed later. Use `--clients codex,claude` to target a subset during installation or removal. Setup preserves unrelated entries and stops on conflicting local edits.
 - Automatic mode considers complete HTML pages, formatted JSON and repeated lines of at least 512 characters and 256 tokens. It only substitutes a result when the candidate saves over 64 tokens and at least 20%. HTML views omit markup. Launch a client with `ENVFOLD_OFF=1` for raw outputs.
 - Codex and Gemini CLI use post-execution feedback to replace the original result. Clients may show a blocked-result notice. Nested code-mode calls can reject the feedback. No hook authorizes, modifies or prevents execution of the underlying command.
 - Runtime files live in `~/.envfold/auto`. A local count log records client names and token counts only, capped at about 1 MiB. Status reports configuration and rewrite counts separately. Client trust and model billing are outside those counts.
 - The installer does not affect standalone ChatGPT, Claude or Gemini chat apps, browser chats or unrelated API traffic. For clients you develop, use the SDK or proxy below.
+
+**Verify a setup**  Run `status` to check configuration and runtime files. After trying the sample task, check that the compact result count increases. Each host controls trust. Antigravity surfaces share one global file, separate from Gemini CLI. Rerun the install command to update an older release.
+
+**Other hosts**  If a tool runner can send results through a standard input/output program, register `envfold filter` once. Send one result per invocation. Binary data, inputs larger than 1 MiB and low-savings results pass through unchanged. Try `node src/cli.js filter < examples/checkout.html` from a checkout.
 
 ![Context studio showing 378 input tokens and 125 output tokens for a checkout page](docs/studio.png)
 
@@ -45,7 +53,7 @@ npx --yes github:QuietJ00/envfold#v0.4.0 uninstall
 Envfold sits between a tool and the next inference request. A user asks the agent a normal question. The app runs its tools, Envfold shortens eligible observations locally and the model receives the result. No extra inference step. Choose one integration below.
 
 ```sh
-npm install github:QuietJ00/envfold#v0.4.0
+npm install github:QuietJ00/envfold#v0.5.0
 ```
 
 ### Wrap any text tool
@@ -132,7 +140,7 @@ Without dry-run the question and selected observations go to the provider and ma
 Use Node.js 22.13+ and npm. The browser demo also works by opening the release HTML file directly. No model, telemetry or API key required.
 
 ```sh
-npm install -g github:QuietJ00/envfold#v0.4.0
+npm install -g github:QuietJ00/envfold#v0.5.0
 echo '<button id="pay">Place order</button>' | envfold -
 envfold . --budget 400 --goal "package"
 envfold studio
@@ -193,7 +201,7 @@ A module can export a default function accepting a target string and returning a
 
 ### JavaScript
 
-Install locally with `npm install github:QuietJ00/envfold#v0.4.0`. Import from `envfold/core` for bundlers in the browser.
+Install locally with `npm install github:QuietJ00/envfold#v0.5.0`. Import from `envfold/core` for bundlers in the browser.
 
 ```js
 import { frame, inspect, track } from 'envfold'

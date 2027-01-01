@@ -47,6 +47,7 @@ const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
 writeFileSync(
   "docs/index.html",
   read("studio/template.html")
+    .replace("{{VERSION}}", JSON.parse(read("package.json")).version)
     .replace("/*STYLE*/", () => css)
     .replace("/*SCRIPT*/", () => script) +
     "\n<!--" +

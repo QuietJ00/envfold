@@ -22,16 +22,22 @@ function metric(client, before, after) {
 function route(client, event, record = metric) {
   if (
     !event ||
+    event.error ||
     event.is_error ||
     event.isError ||
     event.tool_response?.error ||
     event.tool_response?.isError
   )
     return {};
-  const tool = event.tool_name ?? "";
-  const input = event.tool_input ?? {};
+  const tool = event.tool_name ?? event.toolName ?? event.toolCall?.name ?? "";
+  const input =
+    event.tool_input ?? event.toolArgs ?? event.toolCall?.args ?? {};
   if (
-    /\bENVFOLD_RAW=1\b/.test(input.command ?? "") ||
+    /\bENVFOLD_RAW=1\b/.test(
+      typeof input === "string"
+        ? input
+        : (input.command ?? input.CommandLine ?? ""),
+    ) ||
     process.env.ENVFOLD_OFF === "1"
   )
     return {};
@@ -63,9 +69,113 @@ function route(client, event, record = metric) {
           v?.type === "text" ? { ...v, text: compress(v.text) } : v,
         )
       : compress(value);
+  const shellText = (value) => {
+    if (typeof value !== "string" || !value.startsWith("Output: "))
+      return compress(value);
+    if (
+      /\n(?:Error|Signal|Background PIDs): |\nExit Code: (?!0(?:\n|$))/.test(
+        value,
+      )
+    )
+      return value;
+    const suffix =
+      value.match(/(?:\nExit Code: 0)?(?:\nProcess Group PGID: \d+)?$/)?.[0] ??
+      "";
+    return (
+      "Output: " +
+      compress(value.slice(8, value.length - suffix.length)) +
+      suffix
+    );
+  };
   const output = event.tool_response;
   let response;
-  if (client === "claude" && event.hook_event_name === "PostToolUse") {
+  if (client === "antigravity" && event.hookEventName === "PostToolUse") {
+    if (
+      !/^(run_command|read_file|view_file|search_web|read_url_content|call_mcp_tool|read_resource|mcp_.*)$/.test(
+        tool,
+      ) ||
+      typeof event.result !== "string"
+    )
+      return {};
+    // Preserve Antigravity's exit status and wrapper verbatim.
+    const prefix =
+      event.result.match(
+        /^Command exited with code 0\.\r?\n\s*Command output:\r?\n[ \t]?/,
+      )?.[0] ?? "";
+    if (!prefix && /^Command exited with code /.test(event.result)) return {};
+    response = {
+      overwriteResult: prefix + compress(event.result.slice(prefix.length)),
+    };
+  } else if (client === "copilot") {
+    const result = event.toolResult ?? event.tool_result;
+    if (
+      (result?.resultType ?? result?.result_type) !== "success" ||
+      !/^(bash|shell|view|web_fetch|web_search|mcp__.*)$/.test(tool) ||
+      !["postToolUse", "PostToolUse"].includes(
+        event.hook_event_name ?? event.hookEventName ?? "postToolUse",
+      )
+    )
+      return {};
+    response = {
+      modifiedResult: {
+        resultType: "success",
+        textResultForLlm: compress(
+          result.textResultForLlm ?? result.text_result_for_llm,
+        ),
+      },
+    };
+  } else if (client === "qwen" && event.hook_event_name === "PostToolUse") {
+    if (
+      !/^(run_shell_command|shell|read_file|web_fetch|web_search|mcp__.*)$/.test(
+        tool,
+      )
+    )
+      return {};
+    const value = output?.llmContent;
+    if (
+      Array.isArray(value) &&
+      !value.every(
+        (v) =>
+          typeof v === "string" ||
+          (typeof v?.text === "string" && Object.keys(v).length === 1),
+      )
+    )
+      return {};
+    const llmContent = Array.isArray(value)
+      ? value.map((v) =>
+          typeof v === "string" ? shellText(v) : { text: shellText(v.text) },
+        )
+      : shellText(value);
+    response = {
+      hookSpecificOutput: {
+        hookEventName: "PostToolUse",
+        updatedToolOutput: { llmContent },
+      },
+    };
+  } else if (
+    client === "cursor" &&
+    tool.startsWith("MCP:") &&
+    (event.hook_event_name ?? "postToolUse") === "postToolUse"
+  ) {
+    const result =
+      typeof event.tool_output === "string"
+        ? JSON.parse(event.tool_output)
+        : event.tool_output;
+    if (
+      result?.redacted ||
+      result?.error ||
+      result?.isError ||
+      result?.structuredContent ||
+      !Array.isArray(result?.content) ||
+      !result.content.every(
+        (v) => v?.type === "text" && typeof v.text === "string",
+      )
+    )
+      return {};
+    response = {
+      updated_mcp_tool_output: { ...result, content: pieces(result.content) },
+    };
+  } else if (client === "claude" && event.hook_event_name === "PostToolUse") {
     let updated;
     if (
       tool === "Bash" &&
@@ -119,7 +229,7 @@ function route(client, event, record = metric) {
         text,
     };
   } else if (client === "gemini" && event.hook_event_name === "AfterTool") {
-    const text = compress(output?.llmContent);
+    const text = shellText(output?.llmContent);
     response = {
       decision: "deny",
       reason:

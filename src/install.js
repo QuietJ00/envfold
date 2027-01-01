@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join, dirname, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -23,18 +23,11 @@ import {
   SyntaxKind,
 } from "jsonc-parser";
 
-const version = "0.4.0";
+import { registry, clients } from "./clients.js";
+import pkg from "../package.json" with { type: "json" };
+const { version } = pkg;
 const read = (file) => readFileSync(file, "utf8");
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
-const events = {
-  codex: ["PostToolUse", "^Bash$"],
-  claude: ["PostToolUse", "^(Bash|WebFetch|mcp__.*)$"],
-  gemini: [
-    "AfterTool",
-    "^(run_shell_command|web_fetch|web_search|google_web_search|.*__.*)$",
-  ],
-};
-const clients = [...Object.keys(events), "opencode", "pi"];
 function decode(text) {
   const errors = [];
   const doc = parse(text, errors, { allowTrailingComma: true });
@@ -56,10 +49,10 @@ function edit(raw, path, value) {
 }
 // Remove the exact array member and a separator. Keep neighboring comments,
 // even when an editor has minified the surrounding settings since installation.
-function removeMember(raw, event, index) {
+function removeMember(raw, key, event, index) {
   const list = findNodeAtLocation(
     parseTree(raw, [], { allowTrailingComma: true }),
-    ["hooks", event],
+    [key, event],
   );
   const node = list.children[index];
   const end = node.offset + node.length;
@@ -79,46 +72,51 @@ function removeMember(raw, event, index) {
 }
 function candidate(client, root, env) {
   const home = homedir();
-  const dirs = {
-    codex: env.CODEX_HOME || join(home, ".codex"),
-    claude: env.CLAUDE_CONFIG_DIR || join(home, ".claude"),
-    gemini: join(home, ".gemini"),
+  const spec = registry[client];
+  const custom = {
+    codex: env.CODEX_HOME,
+    claude: env.CLAUDE_CONFIG_DIR,
+    copilot: env.COPILOT_HOME,
     opencode: join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode"),
     pi: env.PI_CODING_AGENT_DIR || join(home, ".pi", "agent"),
-  };
-  const dir = dirs[client];
+  }[client];
+  const dir = custom || join(home, spec.dir ?? "." + client);
   if (!isAbsolute(dir))
     throw Error("Client config directories must be absolute");
-  const path = join(
-    dir,
-    {
-      codex: "hooks.json",
-      opencode: "plugins/envfold.js",
-      pi: "extensions/envfold.js",
-    }[client] ?? "settings.json",
-  );
+  const path = join(dir, spec.file ?? "settings.json");
+  const binaries = [client, ...(spec.aliases ?? [])];
   const detected =
-    (env.PATH ?? "").split(":").some((d) => d && existsSync(join(d, client))) ||
     existsSync(path) ||
-    existsSync(
-      join(dir, client === "codex" ? "config.toml" : "settings.json"),
-    ) ||
-    (["pi", "opencode"].includes(client) && existsSync(dir));
+    spec.hints?.some((file) => existsSync(join(dir, file))) ||
+    (env.PATH ?? "")
+      .split(":")
+      .some(
+        (d) =>
+          isAbsolute(d) && binaries.some((name) => existsSync(join(d, name))),
+      ) ||
+    (spec.apps ?? []).some(
+      (name) =>
+        existsSync(join(home, "Applications", name + ".app")) ||
+        (process.platform === "darwin" &&
+          home === userInfo().homedir &&
+          existsSync(join("/Applications", name + ".app"))),
+    );
   const hook = join(root, "hook.cjs");
-  if (events[client]) {
-    const [event, matcher] = events[client];
+  if (spec.event) {
+    const { event, matcher } = spec;
     const command = [quote(process.execPath), quote(hook), client].join(" ");
-    const entry = {
-      matcher,
-      hooks: [
-        {
-          type: "command",
-          command,
-          timeout: client === "gemini" ? 5000 : 5,
-          ...(client === "gemini" ? { name: "envfold" } : {}),
-        },
-      ],
+    const handler = {
+      type: "command",
+      command,
+      timeout: client === "gemini" ? 5000 : 5,
+      ...(client === "gemini" ? { name: "envfold" } : {}),
     };
+    const entry =
+      client === "cursor"
+        ? { matcher, command, timeout: 5 }
+        : client === "copilot"
+          ? { matcher, type: "command", bash: command, timeoutSec: 5 }
+          : { matcher, hooks: [handler] };
     return { path, detected, event, entry };
   }
   const header =
@@ -171,14 +169,20 @@ function replace(file, text, mode) {
     if (existsSync(tmp)) unlinkSync(tmp);
   }
 }
-function planJSON(raw, event, entry, previous, remove) {
+function planJSON(raw, event, entry, previous, remove, key, versioned) {
   const doc = decode(raw);
   if (
     !remove &&
     (doc.disableAllHooks === true || doc.allowManagedHooksOnly === true)
   )
     throw Error("Hooks disabled by client policy");
-  const hooks = doc.hooks;
+  if (versioned && doc.version !== undefined && doc.version !== 1)
+    throw Error("Unsupported hook file version. Original left untouched.");
+  const hooks = doc[key];
+  if (key === "envfold" && hooks !== undefined && !previous)
+    throw Error(
+      "Existing Antigravity group named envfold. Original left untouched.",
+    );
   if (
     hooks !== undefined &&
     (!hooks || typeof hooks !== "object" || Array.isArray(hooks))
@@ -197,30 +201,38 @@ function planJSON(raw, event, entry, previous, remove) {
     if (group.length === 1 && previous.createdEvent) {
       const removeParent =
         previous.createdHooks && Object.keys(hooks).length === 1;
-      result = edit(
-        raw,
-        removeParent ? ["hooks"] : ["hooks", event],
-        undefined,
-      );
-    } else result = removeMember(raw, event, index);
+      result = edit(raw, removeParent ? [key] : [key, event], undefined);
+    } else result = removeMember(raw, key, event, index);
   } else if (index === -1) {
     if (
       group.some((g) =>
-        g?.hooks?.some?.((h) => String(h.command).includes("/.envfold/auto/")),
+        [g, ...(g?.hooks ?? [])].some((h) =>
+          String(h?.command ?? h?.bash).includes("/.envfold/auto/"),
+        ),
       )
     )
       throw Error("Unmanaged Envfold hook already present");
-    result = edit(raw, ["hooks", event, -1], entry);
+    result = edit(raw, [key, event, -1], entry);
   } else if (!equal(group[index], entry))
-    result = edit(raw, ["hooks", event, index], entry);
+    result = edit(raw, [key, event, index], entry);
+  if (versioned) {
+    if (!remove && doc.version === undefined)
+      result = edit(result, ["version"], 1);
+    if (
+      remove &&
+      previous.createdVersion &&
+      !Object.keys(decode(result).hooks ?? {}).length
+    )
+      result = edit(result, ["version"], undefined);
+  }
   const check = decode(result);
   const beforeList = group.filter((_, i) => i !== index);
-  const afterList = (check.hooks?.[event] ?? []).filter(
+  const afterList = (check[key]?.[event] ?? []).filter(
     (e) => remove || !equal(e, entry),
   );
   if (!equal(beforeList, afterList))
     throw Error("An unrelated hook would change. No changes saved.");
-  if (!remove && !check.hooks?.[event]?.some((e) => equal(e, entry)))
+  if (!remove && !check[key]?.[event]?.some((e) => equal(e, entry)))
     throw Error("Hook verification failed");
   return result;
 }
@@ -270,12 +282,24 @@ export function integrate(
   const report = action === "status";
   const remove = action === "uninstall";
   const counts = report ? stats(root) : {};
+  const runtime = ["engine.cjs", "hook.cjs"];
+  const bundled = (name) =>
+    read(
+      new URL(
+        name === "engine.cjs" ? "../runtime/engine.cjs" : "./hook.cjs",
+        import.meta.url,
+      ),
+    );
+  const currentRuntime =
+    report &&
+    runtime.every((name) => regular(join(root, name))?.text === bundled(name));
   for (const client of clients) {
     const current = candidate(client, root, process.env);
     const prev = state.clients[client];
     const selected = requested
       ? requested.split(",").includes(client)
       : all || current.detected;
+    if (requested && !selected) continue;
     if (remove && !prev) continue;
     if (!remove && !report && !selected) continue;
     if (!prev && report) {
@@ -292,19 +316,18 @@ export function integrate(
           ". Restore the original environment first.",
       );
     const { path, event, entry } = current;
+    const { group: key = "hooks", versioned } = registry[client];
     const before = regular(path);
     if (report) {
       const present = event
-        ? decode(before?.text ?? "{}").hooks?.[event]?.some((e) =>
+        ? decode(before?.text ?? "{}")[key]?.[event]?.some((e) =>
             equal(e, prev.entry),
           )
         : before?.text === prev.entry;
       results.push({
         client,
         status:
-          present &&
-          existsSync(join(root, "hook.cjs")) &&
-          existsSync(join(root, "engine.cjs"))
+          present && currentRuntime && equal(entry, prev.entry)
             ? "configured"
             : "check installation",
         counts: counts[client] ?? { rewrites: 0 },
@@ -317,10 +340,11 @@ export function integrate(
       const raw = before?.text ?? "{}\n";
       const doc = decode(raw);
       if (!prev) {
-        info.createdHooks = doc.hooks === undefined;
-        info.createdEvent = doc.hooks?.[event] === undefined;
+        if (versioned) info.createdVersion = doc.version === undefined;
+        info.createdHooks = doc[key] === undefined;
+        info.createdEvent = doc[key]?.[event] === undefined;
       }
-      text = planJSON(raw, event, entry, prev, remove);
+      text = planJSON(raw, event, entry, prev, remove, key, versioned);
       if (remove && info.created && /^\s*\{\s*\}\s*$/.test(text)) text = null;
     } else {
       if (before && before.text !== prev?.entry)
@@ -341,18 +365,12 @@ export function integrate(
     });
   }
   if (report || !results.length) return { action, results };
-  const runtime = ["engine.cjs", "hook.cjs"];
   const cleanup = remove && Object.keys(state.clients).length === 0;
   state.version = version;
   if (!remove) {
     for (const name of runtime) {
       const file = join(root, name);
-      const text = read(
-        new URL(
-          name === "engine.cjs" ? "../runtime/engine.cjs" : "./hook.cjs",
-          import.meta.url,
-        ),
-      );
+      const text = bundled(name);
       const before = regular(file);
       if (before?.text !== text) changes.unshift({ file, before, text });
     }

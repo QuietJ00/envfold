@@ -3410,7 +3410,7 @@ ${" ".repeat(e)}}`;default:return"any"}}function cd(a){let e=["namespace functio
 `);for(;Ge(g)>t;)f.pop(),g=f.map(E=>E.line).join(`
 `);let v=Ge(a),k=Ge(g);return{schema:"envfold/1",type:e,elements:f.map(E=>E.element),compact:g,stats:{encoding:"o200k_base",input:v,output:k,budget:t,saved:v?Math.round(1e3*(1-k/v))/10:0,total:n.length,omitted:n.length-f.length,matched:n.filter(E=>E.hits).length,masked:c,clipped:u}}}function xk(a){return JSON.parse(a),a.replace(/"(?:[^"\\]|\\.)*"|[ \r\n\t]+/g,e=>e.startsWith('"')?e:"")}function jk(a){let e=a.split(`
 `),i=[];for(let t=0;t<e.length;){let n=t+1;for(;n<e.length&&e[n]===e[t];)n++;n-t>=4?i.push(e[t]+"  [\xD7"+(n-t)+" identical lines]"):i.push(...e.slice(t,n)),t=n}return i.join(`
-`)}function Hk(a){let e=a.trimStart(),i;if(e.startsWith("{")||e.startsWith("["))try{i=xk(a)}catch{}if(/^<(?:!doctype\s+html|html\b|body\b)/i.test(e)){let o=Gc(a,{type:"html",budget:1800});if(o.stats.omitted||o.stats.clipped||!o.elements.length)return;i=`Visible HTML summary (markup omitted)
+`)}function Hk(a){let e=a.trimStart(),i;if(e.startsWith("{")||e.startsWith("["))try{i=xk(a)}catch{}if(/^<(?:!doctype\s+html|html\b|body\b)/i.test(e)){if(!/<\/(?:body|html)>\s*$/i.test(e))return;let o=Gc(a,{type:"html",budget:1800});if(o.stats.omitted||o.stats.clipped||!o.elements.length)return;i=`Visible HTML summary (markup omitted)
 `+o.compact}if(i??=jk(a),!i||i===a)return;let t=Ge(a);if(t<256)return;let n=`[Envfold \xB7 compact tool output]
 `+i,r=Ge(n);if(!(r+64>=t||r>t*.8||r>1950))return{text:n,before:t,after:r}}0&&(module.exports={shorten});
 /*

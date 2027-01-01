@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { clients } from "./clients.js";
+import pkg from "../package.json" with { type: "json" };
 import { parseArgs } from "node:util";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -33,14 +35,15 @@ async function main() {
     },
   });
   const [command, ...rest] = positionals;
-  if (v.version) return console.log("0.4.0");
+  if (v.version) return console.log(pkg.version);
   if (v.help || (!command && process.stdin.isTTY))
     return console.log(`Envfold · local context for agents
-  envfold install [--all | --clients codex,claude,gemini,opencode,pi] [--dry-run]
+  envfold install [--all | --clients ${clients.join(",")}] [--dry-run]
   envfold status | uninstall
   envfold <file|directory|URL|-> [--render] [--json] [--stats]
   envfold ask "task" --source <target> --model <id> [--endpoint URL | --provider name-or-module] [--dry-run]
   envfold proxy --upstream <origin> [--port 4318] [--field events.*.output]
+  envfold filter              Compact one tool result from stdin, pass other bytes through
   envfold optimize [--field events.*.output]   JSON request on stdin → optimized JSON
   Built-in providers: openai, gemini, anthropic, ollama, chat. Custom: ./provider.mjs
   envfold auto [target]       Discover and interpret current workspace or target
@@ -83,9 +86,14 @@ async function main() {
       );
     if (command === "install" && report.results.length)
       console.log(
-        "Restart the selected clients. Review new hooks if prompted. In Codex use /hooks to trust Envfold once.",
+        "Restart the selected clients. Review new hooks if prompted. In Codex review Envfold once via Settings > Hooks or /hooks.",
       );
     return;
+  }
+  if (command === "filter") {
+    if (rest.length) throw Error("filter reads one tool result from stdin");
+    const { filter } = await import("./filter.js");
+    return filter(process.stdin, process.stdout);
   }
   if (command === "studio") {
     const html = await readFile(new URL("../docs/index.html", import.meta.url));

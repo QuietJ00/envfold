@@ -31,6 +31,7 @@ export function shorten(text) {
     } catch {}
   }
   if (/^<(?:!doctype\s+html|html\b|body\b)/i.test(s)) {
+    if (!/<\/(?:body|html)>\s*$/i.test(s)) return;
     const snap = fold(text, { type: "html", budget: 1800 });
     if (snap.stats.omitted || snap.stats.clipped || !snap.elements.length)
       return;

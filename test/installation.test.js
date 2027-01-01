@@ -36,14 +36,22 @@ function sandbox(t) {
   const settings = (name) =>
     join(
       home,
-      name === "codex" ? "my codex/hooks.json" : "." + name + "/settings.json",
+      {
+        codex: "my codex/hooks.json",
+        antigravity: ".gemini/config/hooks.json",
+        copilot: ".copilot/hooks/envfold.json",
+        cursor: ".cursor/hooks.json",
+      }[name] ?? "." + name + "/settings.json",
     );
   const get = (name) => parse(readFileSync(settings(name), "utf8"));
   const hook = (name, event) => {
-    const command = Object.values(get(name).hooks)
+    const command = Object.values(
+      get(name)[name === "antigravity" ? "envfold" : "hooks"],
+    )
       .flat()
-      .flatMap((g) => g.hooks)
-      .find((h) => h.command?.includes("hook.cjs")).command;
+      .flatMap((g) => g.hooks ?? [g])
+      .map((h) => h.command ?? h.bash)
+      .find((cmd) => cmd?.includes("hook.cjs"));
     return JSON.parse(
       execFileSync("/bin/sh", ["-c", command], {
         input: JSON.stringify(event),
@@ -227,4 +235,211 @@ test("only bulky results shrink and JSON numbers stay exact", (t) => {
     JSON.parse(minified.slice(minified.indexOf("\n") + 1)),
     JSON.parse(json),
   );
+});
+test("Antigravity global hook is independent of Gemini CLI, preserves existing hooks, status and errors", (t) => {
+  const { home, run, get, hook, settings } = sandbox(t);
+  mkdirSync(join(home, ".gemini/antigravity-ide"), { recursive: true });
+  assert.deepEqual(
+    run("install", "--dry-run").results.map((x) => x.client),
+    ["antigravity"],
+  );
+  mkdirSync(join(home, ".gemini/config"));
+  const original = {
+    lint: {
+      PostToolUse: [
+        {
+          matcher: "write_file",
+          hooks: [{ type: "command", command: "echo keep" }],
+        },
+      ],
+    },
+  };
+  writeFileSync(settings("antigravity"), JSON.stringify(original));
+  run("install");
+  assert.equal(run("install").results[0].status, "unchanged");
+  assert.equal(get("antigravity").envfold.PostToolUse.length, 1);
+  assert(!existsSync(settings("gemini")));
+  const header = "Command exited with code 0.\n\n Command output:\n ";
+  const evt = {
+    hookEventName: "PostToolUse",
+    toolCall: {
+      name: "run_command",
+      args: { CommandLine: "cat checkout.html" },
+    },
+    result: header + html,
+    error: "",
+  };
+  const apply = (fields = {}) => hook("antigravity", { ...evt, ...fields });
+  const text = apply().overwriteResult;
+  assert(text.startsWith(header + "[Envfold"));
+  assert.match(text, /Place order/);
+  assert(tokens(text) < tokens(evt.result));
+  assert.deepEqual(apply({ error: "failed" }), {});
+  assert.deepEqual(
+    apply({ result: evt.result.replace("code 0", "code 1") }),
+    {},
+  );
+  assert.deepEqual(apply({ hookEventName: "PreToolUse" }), {});
+  assert.deepEqual(
+    apply({
+      toolCall: {
+        name: "run_command",
+        args: { CommandLine: "ENVFOLD_RAW=1 cat checkout.html" },
+      },
+    }),
+    {},
+  );
+  run("uninstall");
+  assert.deepEqual(get("antigravity"), original);
+});
+test("Copilot, Qwen and Cursor accept matching results only and preserve metadata", (t) => {
+  const { run, get, home, hook, settings } = sandbox(t);
+  mkdirSync(join(home, ".cursor"));
+  const cursor = {
+    version: 1,
+    hooks: { postToolUse: [{ command: "echo keep" }] },
+  };
+  writeFileSync(settings("cursor"), JSON.stringify(cursor));
+  run("install", "--all");
+  assert.equal(get("copilot").version, 1);
+  const copilot = {
+    toolName: "bash",
+    toolArgs: { command: "cat checkout.html" },
+    toolResult: { resultType: "success", textResultForLlm: html },
+  };
+  const result = hook("copilot", copilot).modifiedResult;
+  assert.equal(result.resultType, "success");
+  assert.match(result.textResultForLlm, /Envfold/);
+  assert.deepEqual(
+    hook("copilot", {
+      tool_name: "bash",
+      tool_result: { result_type: "success", text_result_for_llm: html },
+    }).modifiedResult,
+    result,
+  );
+  assert.deepEqual(
+    hook("copilot", {
+      ...copilot,
+      toolResult: { ...copilot.toolResult, resultType: "failure" },
+    }),
+    {},
+  );
+  const qwen = (llmContent) =>
+    hook("qwen", {
+      hook_event_name: "PostToolUse",
+      tool_name: "run_shell_command",
+      tool_response: { llmContent },
+    });
+  const value = qwen(["intro", { text: html }]).hookSpecificOutput
+    .updatedToolOutput.llmContent;
+  assert.equal(value[0], "intro");
+  assert.match(value[1].text, /Place order/);
+  assert.deepEqual(qwen([html, { inlineData: {} }]), {});
+  const mcp = (extra = {}, tool_name = "MCP:test") =>
+    hook("cursor", {
+      tool_name,
+      tool_output: JSON.stringify({
+        content: [{ type: "text", text: html }],
+        _meta: { id: 2 },
+        ...extra,
+      }),
+    });
+  const updated = mcp().updated_mcp_tool_output;
+  assert.equal(updated._meta.id, 2);
+  assert.match(updated.content[0].text, /Place order/);
+  for (const flags of [
+    { isError: true },
+    { structuredContent: {} },
+    { redacted: true },
+  ])
+    assert.deepEqual(mcp(flags), {});
+  assert.deepEqual(mcp({}, "Shell"), {});
+  assert.equal(
+    run("status").results.filter((x) => x.status === "configured").length,
+    9,
+  );
+  assert.deepEqual(
+    run("uninstall", "--clients", "cursor").results.map((x) => x.client),
+    ["cursor"],
+  );
+  assert.deepEqual(get("cursor"), cursor);
+  assert.equal(
+    run("status").results.filter((x) => x.status === "configured").length,
+    8,
+  );
+  run("uninstall");
+  for (const name of ["qwen", "antigravity", "copilot"])
+    assert(!existsSync(settings(name)));
+});
+test("discover CLI aliases and custom paths, stop before writing conflicting settings", (t) => {
+  const { env, home, run, settings } = sandbox(t);
+  env.PATH = home;
+  env.COPILOT_HOME = join(home, "custom copilot");
+  for (const name of ["agy", "qwen", "copilot", "cursor-agent"])
+    writeFileSync(join(home, name), "");
+  const found = run("install", "--dry-run").results;
+  assert.deepEqual(found.map((x) => x.client).sort(), [
+    "antigravity",
+    "copilot",
+    "cursor",
+    "qwen",
+  ]);
+  assert.equal(
+    found.find((x) => x.client === "copilot").path,
+    join(env.COPILOT_HOME, "hooks/envfold.json"),
+  );
+  mkdirSync(join(home, ".cursor"));
+  writeFileSync(settings("cursor"), '{"version":2}');
+  assert.throws(() => run("install"));
+  assert(!existsSync(settings("antigravity")));
+});
+test("wrapped shell metadata, failed outputs and truncated HTML", (t) => {
+  const { run, hook } = sandbox(t);
+  run("install", "--clients", "gemini");
+  const apply = (llmContent) =>
+    hook("gemini", {
+      hook_event_name: "AfterTool",
+      tool_name: "run_shell_command",
+      tool_response: { llmContent },
+    });
+  const value = apply("Output: " + html + "\nProcess Group PGID: 423");
+  assert.match(value.reason, /Output: \[Envfold/);
+  assert(value.reason.endsWith("Process Group PGID: 423"));
+  assert.deepEqual(apply("Output: " + html + "\nExit Code: 1"), {});
+  assert.deepEqual(apply(html.slice(0, html.indexOf("</body>"))), {});
+});
+test("generic filter accepts unlisted clients and round-trips binary, large and small results", (t) => {
+  const { env } = sandbox(t);
+  const apply = (input) =>
+    execFileSync(process.execPath, [cli, "filter"], {
+      env,
+      input,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+  assert.match(apply(html).toString(), /Place order/);
+  for (const raw of [
+    Buffer.from([0, 255, 127]),
+    Buffer.from("hello"),
+    Buffer.alloc(1024 * 1024 + 1, 65),
+  ])
+    assert.deepEqual(apply(raw), raw);
+  env.ENVFOLD_OFF = "1";
+  assert.equal(apply(html).toString(), html);
+});
+test("status catches drift without executing changed files and repair is idempotent", (t) => {
+  const { home, run, env } = sandbox(t);
+  mkdirSync(join(home, "Applications", "Codex.app"), { recursive: true });
+  env.PATH = home;
+  assert.deepEqual(
+    run("install").results.map((x) => x.client),
+    ["codex"],
+  );
+  const runtime = join(home, ".envfold/auto/hook.cjs");
+  writeFileSync(runtime, "throw Error('do not run');");
+  const status = () =>
+    run("status", "--clients", "codex").results.map((x) => x.status);
+  assert.deepEqual(status(), ["check installation"]);
+  run("install");
+  assert.deepEqual(status(), ["configured"]);
+  run("uninstall");
 });
