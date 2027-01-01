@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
-import { observe, fold, diff } from "./index.js";
+import { createObserver, observe, fold, diff } from "./index.js";
 const string = { type: "string" },
   flag = { type: "boolean" };
 async function main() {
@@ -17,6 +17,7 @@ async function main() {
       source: string,
       port: string,
       render: flag,
+      auto: flag,
       json: flag,
       stats: flag,
       help: { ...flag, short: "h" },
@@ -28,9 +29,11 @@ async function main() {
   if (v.help || (!command && process.stdin.isTTY))
     return console.log(`Envfold · local context for agents
   envfold <file|directory|URL|-> [--render] [--json] [--stats]
+  envfold auto [target]       Discover and interpret current workspace or target
+  envfold watch [target]      Emit snapshots and changes automatically
   envfold diff <before> <after>
   envfold stream              NDJSON stdin → initial context then deltas
-  envfold mcp [--source <fixed target>] [--adapter ./trusted.mjs]
+  envfold mcp [--auto] [--source <fixed target>] [--adapter ./trusted.mjs]
   envfold studio [--port 4317]
 
   --type auto|html|openapi|json|text|source   --goal "query"  --budget 2048
@@ -65,7 +68,7 @@ async function main() {
   function output(next, prev) {
     const result = prev ? diff(prev, next) : next;
     if (v.stats) console.error(JSON.stringify(next.stats));
-    if (command === "stream")
+    if (command === "stream" || command === "watch")
       console.log(
         JSON.stringify(
           v.json
@@ -73,18 +76,60 @@ async function main() {
             : {
                 kind: result.schema,
                 compact: result.compact,
-                partial: result.partial ?? !!next.stats.omitted,
+                partial:
+                  result.partial ??
+                  !!(
+                    next.stats.omitted ||
+                    next.stats.clipped ||
+                    next.stats.discovery?.incomplete ||
+                    next.stats.discovery?.unavailable
+                  ),
+                discovery: next.stats.discovery,
               },
         ),
       );
     else {
       if (
         !v.json &&
-        (result.partial || next.stats.omitted || next.stats.clipped)
+        (result.partial ||
+          next.stats.omitted ||
+          next.stats.clipped ||
+          next.stats.discovery?.incomplete ||
+          next.stats.discovery?.unavailable)
       )
         console.error("Partial context. See --stats for omissions.");
       console.log(v.json ? JSON.stringify(result, null, 2) : result.compact);
     }
+  }
+  if (command === "auto" || command === "watch") {
+    if (rest.length > 1) throw Error("Expected a single target");
+    const target = rest[0] ?? ".";
+    const scan = createObserver();
+    let previous;
+    do {
+      let next;
+      try {
+        next = await scan(target, options);
+      } catch (error) {
+        if (!previous || command !== "watch") throw error;
+        console.error(
+          "envfold: scan failed, retrying in two seconds:",
+          error.message,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+      if (
+        !previous ||
+        JSON.stringify(next.elements) !== JSON.stringify(previous.elements) ||
+        JSON.stringify(next.stats.discovery) !==
+          JSON.stringify(previous.stats.discovery)
+      )
+        output(next, previous);
+      if (command === "auto" || target === "-") return;
+      previous = next;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    } while (true);
   }
   if (command === "stream") {
     let prev;

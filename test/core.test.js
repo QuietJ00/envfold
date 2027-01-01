@@ -168,3 +168,40 @@ test("MCP over stdio, fixed source, per-channel changes", async (t) => {
     "- hi\n+ bye",
   );
 });
+test("automatic discovery, exclusion, refresh and stable diffs", async (t) => {
+  const { createObserver } = await import("../src/index.js");
+  const scan = createObserver();
+  const dir = await mkdtemp(join(tmpdir(), "envfold-auto-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, "sensor"), '{"rpm":50}');
+  await writeFile(join(dir, "secret.json"), '{"pin":23}');
+  await writeFile(join(dir, "panel.ui"), "<button>Save</button>");
+  const first = await scan(dir);
+  assert.match(first.compact, /Save/);
+  assert.doesNotMatch(first.compact, /pin/);
+  assert.equal(first.stats.discovery.files, 2);
+  await writeFile(join(dir, "sensor"), '{"rpm":125}');
+  await writeFile(join(dir, "log"), "ERROR timeout");
+  const second = await scan(dir);
+  const delta = diff(first, second);
+  assert.match(delta.compact, /125/);
+  assert.match(delta.compact, /timeout/);
+  assert.doesNotMatch(delta.compact, /Save/);
+  await rm(join(dir, "panel.ui"));
+  assert.match(diff(second, await scan(dir)).compact, /Save/);
+});
+test("MCP auto can read the configured workspace without any input", async (t) => {
+  const client = new Client({ name: "agent", version: "1" });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: ["src/cli.js", "mcp", "--auto", "--source", "examples"],
+    }),
+  );
+  t.after(() => client.close());
+  const response = await client.callTool({
+    name: "envfold_observe",
+    arguments: { goal: "Battery", budget: 100 },
+  });
+  assert.match(response.content[0].text, /robot.json.*Battery/);
+});

@@ -44,7 +44,9 @@ let url = URL(fileURLWithPath: target)
 switch mode {
 case "desktop":
   guard AXIsProcessTrusted() else { fail("macOS Accessibility permission required for this terminal") }
-  guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == target || $0.localizedName == target }) else { fail("App not running") }
+  let selected = target == "@frontmost" ? NSWorkspace.shared.frontmostApplication : NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == target || $0.localizedName == target })
+  guard let app = selected else { fail("App not running") }
+  add("application",app.localizedName ?? "App","",[],"application")
   let root = AXUIElementCreateApplication(app.processIdentifier)
   AXUIElementSetMessagingTimeout(root, 2)
   guard let windows = attribute(root, "AXWindows") as? [AXUIElement], let window = windows.first else { fail("No accessible window") }
@@ -61,9 +63,20 @@ case "ocr":
 case "pdf":
   guard let pdf = PDFDocument(url:url), !pdf.isLocked else { fail("Cannot read PDF") }
   for page in 0..<pdf.pageCount {
-    let text = pdf.page(at:page)?.string ?? ""
-    if text.isEmpty { add("page","Page \(page+1)","no text layer") }
-    for (i,line) in text.components(separatedBy:.newlines).enumerated() where !line.isEmpty {
+    guard let p = pdf.page(at:page) else { continue }
+    var lines: [String] = []
+    var previous = CGRect.null
+    for run in p.selection(for:p.bounds(for:.mediaBox))?.selectionsByLine() ?? [] {
+      guard let text = run.string, !text.isEmpty else {continue}
+      let box = run.bounds(for:p)
+      let gap = box.minX - previous.maxX
+      if !lines.isEmpty && abs(box.midY-previous.midY) < 1 && abs(gap) < 1 {
+        lines[lines.count-1] += text
+      } else { lines.append(text) }
+      previous = box
+    }
+    if lines.isEmpty { add("page","Page \(page+1)","no text layer") }
+    for (i,line) in lines.enumerated() {
       add("text",line,"",[],"\(page).\(i)")
     }
   }

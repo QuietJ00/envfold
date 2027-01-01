@@ -1,8 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { observe, fold, diff } from "./index.js";
-export async function serve({ source, adapter }) {
+import { createObserver, observe, fold, diff } from "./index.js";
+export async function serve({ source, adapter, auto }) {
+  const scan = createObserver();
+  if (auto) source ??= ".";
   const server = new McpServer({ name: "envfold", version: "0.1.0" });
   const snapshots = new Map();
   server.registerTool(
@@ -24,7 +26,7 @@ export async function serve({ source, adapter }) {
       const options = { goal, budget };
       const next =
         input === undefined
-          ? await observe(source, { ...options, adapter })
+          ? await (auto ? scan : observe)(source, { ...options, adapter })
           : fold(input, options);
       const prev = snapshots.get(channel);
       snapshots.delete(channel);
@@ -40,7 +42,20 @@ export async function serve({ source, adapter }) {
             : (next.stats.omitted
                 ? "[" + next.stats.omitted + " omitted]\n"
                 : "") + (next.compact || "[empty]");
-      return { content: [{ type: "text", text }] };
+      const d = next.stats.discovery;
+      const coverage =
+        d && mode !== "json"
+          ? "[files " +
+            d.selected +
+            "/" +
+            d.files +
+            ", incomplete " +
+            d.incomplete +
+            ", unavailable " +
+            d.unavailable +
+            "]\n"
+          : "";
+      return { content: [{ type: "text", text: coverage + text }] };
     },
   );
   await server.connect(new StdioServerTransport());

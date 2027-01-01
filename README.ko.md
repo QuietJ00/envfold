@@ -20,6 +20,21 @@ envfold . --goal "package" --json
 envfold studio
 ```
 
+## 사람의 전처리 없이 연결하기
+
+파일 내용을 읽으므로 AI에 제공해도 되는 작업 폴더에서 실행하세요.
+
+```sh
+envfold auto --goal "battery" --stats
+envfold watch
+envfold mcp --auto
+```
+
+- **auto**는 현재 폴더의 파일을 탐색하고 내용과 파일 서명으로 리더를 선택합니다. SQLite를 자동 인식하며 macOS에서는 PDF와 일반적인 이미지도 자동으로 처리합니다.
+- **watch**는 스캔이 끝난 뒤 2초마다 다시 확인하고, 바뀌지 않은 파일은 캐시를 쓰며 변경분을 한 줄씩 내보냅니다. macOS에서 손쉬운 사용 권한을 부여한 경우 `envfold watch @frontmost`로 현재 앱 전환도 따라갑니다. 다른 창의 민감한 내용이 포함될 수 있습니다.
+- **mcp --auto**는 AI가 입력 없이 도구를 호출할 때마다 작업 폴더를 새로 읽습니다. `--source /path/to/workspace`로 대상을 고정할 수 있습니다. 기본 MCP 서버는 두 옵션이 없으면 직접 넣은 텍스트만 읽습니다.
+- 폴더에서는 파일명 키워드와 최근 수정 순으로 최대 32개 파일을 선택합니다. 파일마다 최대 512토큰, 64요소를 종합한 뒤 최종 한도를 적용합니다. `--stats`로 누락 수를 확인하세요. 숨김 항목과 일반적인 인증 파일명은 제외하지만 모든 민감 정보를 걸러내진 못합니다.
+
 ## 지원 범위
 
 | 환경 | 명령 | 결과 |
@@ -55,7 +70,7 @@ DATA
   "mcpServers": {
     "envfold": {
       "command": "envfold",
-      "args": ["mcp", "--source", "/absolute/path/to/project"]
+      "args": ["mcp", "--auto", "--source", "/absolute/path/to/project"]
     }
   }
 }

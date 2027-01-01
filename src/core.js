@@ -187,6 +187,10 @@ export function diff(before, after) {
     removed,
     changed,
     partial: Boolean(
+      before.stats.discovery?.incomplete ||
+      after.stats.discovery?.incomplete ||
+      before.stats.discovery?.unavailable ||
+      after.stats.discovery?.unavailable ||
       before.stats.omitted ||
       after.stats.omitted ||
       before.stats.clipped ||

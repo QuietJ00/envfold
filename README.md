@@ -23,6 +23,21 @@ envfold studio
 
 The ID links observations across snapshots. Actions describe possibilities. Envfold does not click, send the order or invoke generated actions.
 
+## Automatic discovery
+
+Run these commands in a trusted workspace. The scanner reads file contents. No per-file preparation is needed.
+
+```sh
+envfold auto --goal "battery" --stats
+envfold watch
+envfold mcp --auto
+```
+
+- **auto** discovers files in the current working directory, selects readers from file signatures and content, then ranks the combined view. It recognizes SQLite automatically. On macOS it also routes PDFs and common image formats to native readers.
+- **watch** scans again two seconds after each pass, reuses unchanged file snapshots and streams changes as NDJSON. Try `envfold watch @frontmost` for the current macOS app with Accessibility permission. It can expose private content as you switch windows.
+- **mcp --auto** lets the agent request fresh observations with no input. Add `--source /path/to/workspace` to pin the root. MCP refreshes on each tool call. The default MCP server without these options reads only literal input.
+- For directories the scan selects up to 32 files by keyword hits in filenames and recency, then up to 512 tokens and 64 elements per file before the combined budget. Use `--stats` to inspect discovery counts. Large or proprietary inputs can still require readers. Hidden entries and common credential filenames are skipped. This is no guarantee of secrecy. Only point it at a folder you intend to share with the client.
+
 ## What can I observe?
 
 | Source | Command | Observed data |
@@ -78,13 +93,13 @@ for await (const { snapshot, delta } of track([sample(80), sample(78)])) {
   "mcpServers": {
     "envfold": {
       "command": "envfold",
-      "args": ["mcp", "--source", "/absolute/path/to/project"]
+      "args": ["mcp", "--auto", "--source", "/absolute/path/to/project"]
     }
   }
 }
 ```
 
-Call `envfold_observe` with optional `input` (literal text), `budget`, `goal`, `channel` and `mode` (`compact`, `json`, `delta`). Without input it reads the operator-configured source. Omit `--source` for a text-only server. Only the operator can select a path, URL or adapter. Each process keeps the latest snapshot for up to 12 channels in memory. A delta on a new channel returns its initial context. Keep the budget, goal and source stable per channel.
+Call `envfold_observe` with optional `input` (literal text), `budget`, `goal`, `channel` and `mode` (`compact`, `json`, `delta`). Without input it reads the operator-configured source. Omit both options for a text-only server. Only the operator can select a path, URL or adapter. Each process keeps the latest snapshot for up to 12 channels in memory. A delta on a new channel returns its initial context. Keep the budget, goal and source stable per channel.
 
 ## Measurements and limits
 

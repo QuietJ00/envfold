@@ -8,7 +8,7 @@ const skip = (name) =>
   name.startsWith(".") ||
   ["node_modules", "vendor", "dist", "build", "coverage"].includes(name) ||
   /\.(?:pem|p12|key|pfx|env)$/i.test(name);
-async function directory(root) {
+export async function inventory(root) {
   const entries = [];
   async function walk(prefix, depth) {
     const files = await readdir(join(root, prefix), { withFileTypes: true });
@@ -25,18 +25,33 @@ async function directory(root) {
       if (d.isDirectory()) {
         entries.push({ name, dir: true });
         if (depth < 3) await walk(name, depth + 1);
-      } else
-        entries.push({ name, bytes: (await lstat(join(root, name))).size });
+      } else {
+        const stat = await lstat(join(root, name));
+        if (stat.isFile())
+          entries.push({
+            name,
+            bytes: stat.size,
+            modified: stat.mtimeMs,
+            ctime: stat.ctimeMs,
+          });
+      }
     }
   }
   await walk("", 0);
-  return JSON.stringify(entries, null, 2);
+  return entries;
 }
 export async function readLocal(path) {
   const file = resolve(path);
   const stat = await lstat(file);
   if (stat.isDirectory())
-    return { raw: await directory(file), type: "directory" };
+    return {
+      raw: JSON.stringify(
+        (await inventory(file)).map(({ modified, ctime, ...item }) => item),
+        null,
+        2,
+      ),
+      type: "directory",
+    };
   if (!stat.isFile())
     throw Error("Choose a regular file up to 1 MiB or a directory");
   if (/^\.env(?:\.|$)|\.(?:pem|p12|key|pfx)$/i.test(basename(file)))
@@ -118,3 +133,5 @@ export async function observe(source, options = {}) {
   else input = await readLocal(source);
   return fold(input.raw, { ...options, type: input.type ?? options.type });
 }
+
+export { createObserver } from "./auto.js";
