@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quietj00.github.io/envfold/source.schema.json",
+  "type": "object",
+  "title": "Envfold observation",
+  "required": ["schema", "nodes"],
+  "properties": {
+    "schema": {"const":"envfold/source/1"},
+    "context": {"type":"string"},
+    "nodes": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "required": ["id", "label"],
+        "properties": {
+          "id": {"type":"string","minLength":1,"description":"Unique within a frame and stable across frames."},
+          "role": {"type":"string"},
+          "label": {"type":"string"},
+          "state": {},
+          "actions": {"type":"array","items":{"type":"string","pattern":"\\S"}}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+$ deploy --check
+Loading configuration
+API_KEY=example-placeholder-only
+Checking build artifacts
+Connecting to local runner
+Connecting to local runner
+Connecting to local runner
+Connecting to local runner
+Connecting to local runner
+WARNING runner queue full
+Waiting for slot
+Waiting for slot
+Waiting for slot
+Waiting for slot
+Waiting for slot
+ERROR deployment failed (timeout)

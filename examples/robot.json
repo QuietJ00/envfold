@@ -1,0 +1,27 @@
+{
+  "schema": "envfold/source/1",
+  "context": "Greenhouse · Rover 7",
+  "nodes": [
+    {
+      "id": "battery",
+      "role": "sensor",
+      "label": "Battery",
+      "state": { "level": 82, "unit": "%" },
+      "actions": ["read", "dock"]
+    },
+    {
+      "id": "camera",
+      "role": "camera",
+      "label": "Front camera",
+      "state": "aisle clear",
+      "actions": ["capture", "focus"]
+    },
+    {
+      "id": "valve",
+      "role": "actuator",
+      "label": "Irrigation valve",
+      "state": "closed",
+      "actions": ["open", "inspect"]
+    }
+  ]
+}

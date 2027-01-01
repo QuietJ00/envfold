@@ -1,0 +1,56 @@
+{
+  "name": "envfold",
+  "version": "0.1.0",
+  "description": "Turn web pages, files, API specs and terminal output into compact, diffable context for AI agents. CLI, MCP and offline playground.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "envfold": "./src/cli.js"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./core": "./src/core.js"
+  },
+  "files": [
+    "src",
+    "examples",
+    "docs/index.html",
+    "README.ko.md"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node src/cli.js studio",
+    "build": "node scripts/build.js",
+    "test": "node --test test/*.test.js",
+    "test:ui": "node test/ui.js",
+    "bench": "node scripts/bench.js"
+  },
+  "keywords": [
+    "mcp",
+    "agent",
+    "context",
+    "accessibility",
+    "tokenizer",
+    "openapi",
+    "llm"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "gpt-tokenizer": "^4.1.2",
+    "parse5": "^8.1.1",
+    "playwright-core": "^1.66.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.3",
+    "@fontsource-variable/jetbrains-mono": "^6.0.3",
+    "esbuild": "^0.28.2",
+    "lucide": "^1.98.0",
+    "prettier": "^3.10.3"
+  },
+  "repository": "github:QuietJ00/envfold",
+  "homepage": "https://quietj00.github.io/envfold/"
+}

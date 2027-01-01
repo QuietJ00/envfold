@@ -1,0 +1,18 @@
+{
+  "device": {
+    "id": 1024,
+    "name": "Living room",
+    "online": true,
+    "battery": 0.83,
+    "sensors": {
+      "temperature": 23.4,
+      "humidity": 42,
+      "occupancy": 2
+    },
+    "settings": {
+      "mode": "eco",
+      "fan": "auto",
+      "api_key": "example-placeholder"
+    }
+  }
+}

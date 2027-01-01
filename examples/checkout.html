@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Northwind · Checkout</title>
+    <link rel="stylesheet" href="/assets/store.css" />
+  </head>
+  <body class="storefront checkout light-theme">
+    <main id="checkout" class="container mx-auto">
+      <h1 class="text-2xl font-bold">Checkout</h1>
+      <form action="/orders" method="post">
+        <section class="address-panel">
+          <h2>Shipping details</h2>
+          <label for="email">Email address</label>
+          <input id="email" type="email" required
+            autocomplete="email" class="form-input" />
+          <label for="address">Street address</label>
+          <input id="address" type="text" required
+            autocomplete="street-address" />
+          <label for="city">City</label>
+          <input id="city" type="text" required />
+          <input id="save" type="checkbox" checked />
+          <label for="save">Save this address</label>
+        </section>
+        <section class="order-summary">
+          <h2>Order summary</h2>
+          <p id="total" class="total">Total $128.00</p>
+          <button id="pay" type="submit"
+            class="btn btn-primary w-full">
+            Place order
+          </button>
+          <a href="/cart" class="text-link">
+            Return to cart
+          </a>
+        </section>
+      </form>
+    </main>
+    <script src="/assets/bundle.js"></script>
+  </body>
+</html>

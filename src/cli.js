@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createInterface } from "node:readline";
+import { observe, fold, diff } from "./index.js";
+const string = { type: "string" },
+  flag = { type: "boolean" };
+async function main() {
+  const { positionals, values: v } = parseArgs({
+    allowPositionals: true,
+    options: {
+      type: string,
+      goal: string,
+      budget: string,
+      adapter: string,
+      source: string,
+      port: string,
+      render: flag,
+      json: flag,
+      stats: flag,
+      help: { ...flag, short: "h" },
+      version: flag,
+    },
+  });
+  const [command, ...rest] = positionals;
+  if (v.version) return console.log("0.1.0");
+  if (v.help || (!command && process.stdin.isTTY))
+    return console.log(`Envfold · local context for agents
+  envfold <file|directory|URL|-> [--render] [--json] [--stats]
+  envfold diff <before> <after>
+  envfold stream              NDJSON stdin → initial context then deltas
+  envfold mcp [--source <fixed target>] [--adapter ./trusted.mjs]
+  envfold studio [--port 4317]
+
+  --type auto|html|openapi|json|text|source   --goal "query"  --budget 2048
+  --adapter sqlite|ocr|pdf|desktop   Schema or macOS on-device readers
+  --adapter ./trusted.mjs   Run a local ES module's default function on the target
+  --render                  Use installed Chrome for a trusted URL`);
+  if (command === "studio") {
+    const html = await readFile(new URL("../docs/index.html", import.meta.url));
+    const server = createServer((req, res) => {
+      if (!["/", "/index.html"].includes(req.url)) {
+        res.writeHead(404);
+        return res.end();
+      }
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(html);
+    });
+    return server.listen(Number(v.port ?? 4317), "127.0.0.1", () =>
+      console.log("Envfold → http://127.0.0.1:" + server.address().port),
+    );
+  }
+  if (command === "mcp") {
+    if (v.source === "-") throw Error("stdin is reserved for MCP");
+    return (await import("./mcp.js")).serve(v);
+  }
+  const options = {
+    ...v,
+    budget: v.budget === undefined ? undefined : Number(v.budget),
+  };
+  function output(next, prev) {
+    const result = prev ? diff(prev, next) : next;
+    if (v.stats) console.error(JSON.stringify(next.stats));
+    if (command === "stream")
+      console.log(
+        JSON.stringify(
+          v.json
+            ? result
+            : {
+                kind: result.schema,
+                compact: result.compact,
+                partial: result.partial ?? !!next.stats.omitted,
+              },
+        ),
+      );
+    else {
+      if (
+        !v.json &&
+        (result.partial || next.stats.omitted || next.stats.clipped)
+      )
+        console.error("Partial context. See --stats for omissions.");
+      console.log(v.json ? JSON.stringify(result, null, 2) : result.compact);
+    }
+  }
+  if (command === "stream") {
+    let prev;
+    for await (const line of createInterface({
+      input: process.stdin,
+      crlfDelay: Infinity,
+    })) {
+      if (!line.trim()) continue;
+      const next = fold(line, options);
+      output(next, prev);
+      prev = next;
+    }
+    return;
+  }
+  if (command === "diff") {
+    if (rest.length !== 2) throw Error("Supply two targets");
+    const before = await observe(rest[0], options);
+    return output(await observe(rest[1], options), before);
+  }
+  if (rest.length) throw Error("Expected one target. See --help");
+  output(await observe(command ?? "-", options));
+}
+main().catch((err) => {
+  console.error("envfold:", err.message);
+  process.exitCode = 1;
+});

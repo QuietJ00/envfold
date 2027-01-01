@@ -1,0 +1,39 @@
+openapi: 3.1.0
+info:
+  title: Warehouse API
+  version: 1.0.0
+paths:
+  /inventory:
+    get:
+      summary: Search inventory
+      operationId: searchInventory
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Items found
+  /orders:
+    post:
+      summary: Create order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Created
+  /orders/{id}:
+    get:
+      summary: View order
+      parameters:
+        - name: id
+          in: path
+          required: true
+      responses:
+        '200':
+          description: OK

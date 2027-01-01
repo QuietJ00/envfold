@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Envfold — Context studio</title>
+    <meta
+      name="description"
+      content="Turn any environment into compact context for AI agents. Edit, compare and export locally with Envfold."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M1 9 17 1 31 8 15 16ZM1 17 6 14.5 15 19 26 13.5 31 16 15 24ZM1 25 6 22.5 15 27 26 21.5 31 24 15 32Z' fill='%23ff5c22'/%3E%3C/svg%3E"
+    />
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <div class="brand">
+          <svg width="34" height="34" viewBox="0 0 32 32" fill="#ff571c">
+            <path
+              d="M1 9 17 1 31 8 15 16ZM1 17 6 14.5 15 19 26 13.5 31 16 15 24ZM1 25 6 22.5 15 27 26 21.5 31 24 15 32Z"
+            /></svg
+          >Envfold
+        </div>
+        <span class="navline"></span
+        ><span class="navtitle" data-t="studio"></span>
+        <div class="spacer"></div>
+        <button id="help">
+          <i data-i="BookOpen"></i><span data-t="guide"></span>
+        </button>
+        <a
+          href="https://github.com/QuietJ00/envfold"
+          target="_blank"
+          rel="noopener"
+          ><svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="currentColor"
+            aria-label="GitHub"
+          >
+            <path
+              d="M12 .7a11.5 11.5 0 0 0-3.64 22.4c.58.11.79-.25.79-.55v-2.14c-3.21.7-3.89-1.36-3.89-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18A11 11 0 0 1 12 6.23c.98 0 1.96.13 2.88.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.09 0 4.43-2.7 5.4-5.27 5.69.42.36.78 1.06.78 2.14v3.15c0 .31.21.67.79.56A11.5 11.5 0 0 0 12 .7Z"
+            /></svg
+          ><span>GitHub</span><i data-i="ArrowUpRight"></i
+        ></a>
+        <span class="navline"></span
+        ><button id="language">
+          <i data-i="Globe"></i><span id="lang"></span>
+        </button>
+        <button id="theme" data-tip="theme"><i data-i="Moon"></i></button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <section class="intro">
+        <div>
+          <h1 data-t="title"></h1>
+          <p data-t="subtitle"></p>
+        </div>
+        <div class="controls">
+          <label class="select"
+            ><i data-i="Layers"></i><span id="sampleName"></span
+            ><i data-i="ChevronDown"></i
+            ><select id="sample" data-tip="examples"></select
+          ></label>
+          <button class="primary" id="import">
+            <i data-i="Upload"></i><span data-t="import"></span>
+          </button>
+          <input id="file" type="file" hidden />
+        </div>
+      </section>
+      <section class="metrics">
+        <div><span data-t="input"></span><strong id="in">—</strong></div>
+        <div class="chart">
+          <svg
+            id="flow"
+            viewBox="0 0 500 112"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          ></svg>
+        </div>
+        <div><span data-t="output"></span><strong id="out">—</strong></div>
+        <div class="savings">
+          <span id="savedLabel"></span><strong id="saved">—</strong>
+        </div>
+        <div class="elements">
+          <span data-t="elements"></span><strong id="count">—</strong>
+        </div>
+      </section>
+      <section class="editors">
+        <article id="rawPanel">
+          <div class="bar">
+            <i data-i="CodeXml"></i>
+            <h2 data-t="source"></h2>
+            <label class="select type"
+              ><span id="kind">HTML</span><i data-i="ChevronDown"></i
+              ><select id="type" data-tip="type"></select
+            ></label>
+            <div class="spacer"></div>
+            <button id="reset" data-tip="reset">
+              <i data-i="RotateCcw"></i></button
+            ><button id="empty" data-tip="clear">
+              <i data-i="Trash2"></i>
+            </button>
+            <button class="full" data-tip="full">
+              <i data-i="Maximize2"></i>
+            </button>
+          </div>
+          <div class="editor">
+            <pre id="paint" aria-hidden="true"></pre>
+            <textarea
+              id="raw"
+              data-tip="source"
+              spellcheck="false"
+              autocorrect="off"
+              autocapitalize="off"
+              wrap="off"
+            ></textarea>
+          </div>
+          <div class="foot">
+            <span id="filename"></span>
+            <div class="spacer"></div>
+            <span id="length"></span>
+          </div>
+        </article>
+        <article id="aiPanel">
+          <div class="bar">
+            <i data-i="Sparkles" class="accent"></i>
+            <h2 data-t="context"></h2>
+            <div class="spacer"></div>
+            <div class="tabs">
+              <button data-mode="compact" data-t="compact"></button
+              ><button data-mode="json">JSON</button
+              ><button data-mode="diff" data-t="diff"></button>
+            </div>
+            <span class="navline"></span
+            ><button id="copy" data-tip="copy"><i data-i="Copy"></i></button
+            ><button id="download" data-tip="download">
+              <i data-i="Download"></i></button
+            ><button class="full" data-tip="full">
+              <i data-i="Maximize2"></i>
+            </button>
+          </div>
+          <div class="editor"><pre id="result" tabindex="0"></pre></div>
+          <div class="foot">
+            <span id="status" role="status"></span>
+            <div class="spacer"></div>
+            <button id="baseline">
+              <i data-i="Pin"></i><span data-t="baseline"></span>
+            </button>
+          </div>
+        </article>
+      </section>
+      <section class="options">
+        <label class="goal"
+          ><i data-i="ScanSearch"></i
+          ><input id="goal" type="search" maxlength="512" data-tip="goal"
+        /></label>
+        <label class="budget"
+          ><i data-i="Gauge"></i><span data-t="budget"></span
+          ><input
+            id="budget"
+            type="number"
+            min="1"
+            max="1000000"
+            value="2048"
+            data-tip="budget"
+        /></label>
+      </section>
+      <footer>
+        <span><i data-i="ShieldCheck"></i><span data-t="local"></span></span
+        ><span>o200k_base &nbsp; · &nbsp; Envfold v0.1.0</span>
+      </footer>
+    </main>
+    <dialog>
+      <div class="bar">
+        <h2 data-t="guide"></h2>
+        <div class="spacer"></div>
+        <button id="close" data-tip="close"><i data-i="X"></i></button>
+      </div>
+      <div id="instructions"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <script>
+      /*SCRIPT*/
+    </script>
+  </body>
+</html>
