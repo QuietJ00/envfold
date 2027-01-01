@@ -1,60 +1,104 @@
 # Envfold
 
-Give an AI agent a compact view of what it can see, what it can do and what changed. Compress tool results locally before the next OpenAI or Gemini call, or serve observations through MCP.
+Give an AI agent a compact view of what it can see, what it can do and what changed. Shrink tool results before they reach your model. Connect through a tool wrapper, a local HTTP proxy, an SDK or MCP.
 
 [**Open Context studio**](https://quietj00.github.io/envfold/) · [한국어](README.ko.md) · [Download](https://github.com/QuietJ00/envfold/releases/latest) · [Source schema](docs/source.schema.json) · [MIT](LICENSE)
 
 ![Context studio showing 378 input tokens and 125 output tokens for a checkout page](docs/studio.png)
 
-## Put Envfold inside an agent
+## Connect once, keep your model
 
-Wrap the SDK client once. The user asks a normal question. When your agent feeds a long tool result back to the model, Envfold ranks it using the latest user text and replaces it only if the compact version is smaller. The transform runs locally with no extra model round trip.
+Envfold sits between a tool and the next inference request. A user asks the agent a normal question. The app runs its tools, Envfold shortens eligible observations locally and the model receives the result. No extra inference step. Choose one integration below.
 
 ```sh
-npm install github:QuietJ00/envfold#v0.2.0 openai @google/genai
+npm install github:QuietJ00/envfold#v0.3.0
 ```
+
+### Wrap any text tool
+
+The tool can feed a hosted, local or private model. Register the wrapped function in your existing agent.
 
 ```js
-import OpenAI from 'openai'
-import { GoogleGenAI } from '@google/genai'
-import { withEnvfold } from 'envfold/agent'
+import { wrapTool } from 'envfold/agent'
+import { readFile } from 'node:fs/promises'
 
-const options = { budget: 768, onReport: r => console.log(r.before, r.after) }
-// Use the client for your provider.
-const gpt = withEnvfold(new OpenAI(), options)
-const gemini = withEnvfold(new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }), options)
+const readPage = wrapTool(() => readFile('examples/checkout.html', 'utf8'), {
+  budget: 768,
+  onReport: ({before, after}) => console.log({before, after})
+})
+console.log(await readPage())
 ```
 
-Keep using the wrapped client in the existing tool loop. See [the integration test](test/agent.test.js) for requests sent through both official SDKs to a local HTTP fixture. For custom transports, call `optimizeRequest(body, options)` before serialization.
+Use `compactToolResult(text, options)` for one string. The wrapper supports synchronous functions and promises. Non-string results pass through unchanged.
 
-| SDK method | Eligible fields |
+### Route an existing app through the local proxy
+
+This works across languages when the client accepts a configurable API base URL. For example, with a local Ollama service running on port 11434, start this relay and set the app's host to `http://127.0.0.1:4318`. Keep the existing model ID, paths, request format and tool loop.
+
+```sh
+npx envfold proxy --upstream http://127.0.0.1:11434 --stats
+```
+
+For cloud services use the provider's HTTPS origin, such as `https://api.anthropic.com`. Use the client to supply credentials and preserve the API path, including any version segment. The relay forwards credentials to the configured origin. Only use a trusted destination. It binds to IPv4 loopback, accepts local non-browser clients, GET and uncompressed JSON POST up to 16 MiB, and streams responses including SSE. It does not follow redirects. Signed payloads, gRPC, WebSockets and browser requests need another integration. Use the SDK before signing when required.
+
+### Match a private protocol
+
+Model names are never used to decide which tool results to compress. For unknown JSON layouts, specify text paths once. A star matches elements in an array. Repeat `--field` for multiple fields. Explicit fields replace automatic selection. Unmatched fields are left alone. Choose only fields that hold tool output.
+
+```sh
+npx envfold proxy --upstream http://127.0.0.1:8000 --field 'events.*.observation'
+npx envfold optimize --field 'events.*.observation' < request.json
+```
+
+### Wrap an SDK
+
+```js
+import { withEnvfold } from 'envfold/agent'
+
+export function connect(client) {
+  return withEnvfold(client, {budget: 768})
+}
+
+export function connectPrivate(client) {
+  return withEnvfold(client, {
+    methods: ['inference.send'],
+    fields: ['events.*.observation']
+  })
+}
+```
+
+For a custom transport, call `optimizeRequest(body, options)` before serialization. For arbitrary nesting, pass a pure `transform(body, compact)` callback that returns a new request. Unknown schemas pass through by default.
+
+| Automatic detection | Tool payload |
 | --- | --- |
-| OpenAI responses.create | function_call_output.output text |
-| OpenAI chat.completions.create | tool message content text |
-| Gemini models.generateContent and generateContentStream | functionResponse.response.output text or JSON |
+| Chat Completions, Ollama chat | tool and function message text |
+| Responses | function_call_output.output text |
+| Anthropic Messages | tool_result content, excluding flagged errors |
+| Gemini generateContent | functionResponse.response.output text or JSON |
+| Converse-shaped JSON | toolResult.content text before signing |
 
-Instructions, call IDs, non-text parts and tool definitions stay in place. The default minimum is 128 o200k_base tokens per result. Small, unparseable, oversized and non-shrinking outputs pass through. The budget targets each replacement. This is a lossy transform. Avoid it for tools that need exact text, raw IDs or selectors. Your host controls tool execution and approvals. The integration runs inside your app or through a configured MCP client. It does not modify public chat websites.
+The default minimum is 128 o200k_base tokens per result. The budget targets each replacement. Small, unreadable or non-shrinking results pass through. Supply a synchronous `count(text)` in the SDK to verify savings with another tokenizer. Candidate selection still uses o200k_base. These are estimates, separate from provider billing.
+
+Compression can lose detail. Preserve original tool results when exact text, selectors or IDs matter. Envfold leaves execution and approvals to your host. Closed chat sites require an integration they expose. [SDK fixtures](test/agent.test.js) and [proxy tests](test/universal.test.js) use local HTTP servers.
 
 ### Ask directly
 
 ```sh
-envfold ask "Which fields are required?" --source ./examples/checkout.html --dry-run
+npx envfold ask "Which fields are required?" --source ./examples/checkout.html --dry-run
+npx envfold ask "Which fields are required?" --source ./examples/checkout.html --provider ollama --model "$MY_MODEL"
+npx envfold ask "Which fields are required?" --source ./examples/checkout.html --endpoint http://127.0.0.1:8000/v1/chat/completions --model "$MY_MODEL"
 ```
 
-This previews the request locally. Set ENVFOLD_SOURCE, ENVFOLD_PROVIDER (openai or gemini), ENVFOLD_MODEL and the matching OPENAI_API_KEY or GEMINI_API_KEY once in your environment. Then run the following from your shell.
+Set MY_MODEL to a model served by your endpoint. Presets include openai, gemini, anthropic, ollama and chat. ENVFOLD_SOURCE, ENVFOLD_MODEL, ENVFOLD_PROVIDER and ENVFOLD_ENDPOINT can supply defaults. Use OPENAI_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY for the respective cloud SDK. The chat and Ollama transports send ENVFOLD_API_KEY as a bearer token if set. For any other inference protocol supply `--provider ./examples/provider.mjs` with a trusted [local module](examples/provider.mjs) exporting build and run. Even dry-run executes the module's build function.
 
-```sh
-envfold ask "Which fields are required?" --stats
-```
-
-A live call sends your task and selected observations to that provider and can incur API charges. This command answers questions without executing predicted actions. On the bundled checkout example the middleware reduces the tool payload from 378 to 129 o200k_base tokens including its marker. This excludes the rest of the request and does not measure Gemini billing, model quality or network latency.
+Without dry-run the question and selected observations go to the provider and may incur API charges. The ask command answers questions without executing actions. On the checkout fixture the middleware reduces the tool payload from 378 to 129 o200k_base tokens including its marker. This excludes the rest of the request and says nothing about live model quality or latency.
 
 ## Try it
 
 Use Node.js 22.13+ and npm. The browser demo also works by opening the release HTML file directly. No model, telemetry or API key required.
 
 ```sh
-npm install -g github:QuietJ00/envfold#v0.2.0
+npm install -g github:QuietJ00/envfold#v0.3.0
 echo '<button id="pay">Place order</button>' | envfold -
 envfold . --budget 400 --goal "package"
 envfold studio
@@ -115,7 +159,7 @@ A module can export a default function accepting a target string and returning a
 
 ### JavaScript
 
-Install locally with `npm install github:QuietJ00/envfold#v0.2.0`. Import from `envfold/core` for bundlers in the browser.
+Install locally with `npm install github:QuietJ00/envfold#v0.3.0`. Import from `envfold/core` for bundlers in the browser.
 
 ```js
 import { frame, inspect, track } from 'envfold'

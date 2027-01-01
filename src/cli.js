@@ -19,6 +19,9 @@ async function main() {
       render: flag,
       auto: flag,
       provider: string,
+      endpoint: string,
+      upstream: string,
+      field: { type: "string", multiple: true },
       model: string,
       "dry-run": flag,
       json: flag,
@@ -28,11 +31,14 @@ async function main() {
     },
   });
   const [command, ...rest] = positionals;
-  if (v.version) return console.log("0.2.0");
+  if (v.version) return console.log("0.3.0");
   if (v.help || (!command && process.stdin.isTTY))
     return console.log(`Envfold · local context for agents
   envfold <file|directory|URL|-> [--render] [--json] [--stats]
-  envfold ask "task" --source <target> --provider openai|gemini --model <id> [--dry-run]
+  envfold ask "task" --source <target> --model <id> [--endpoint URL | --provider name-or-module] [--dry-run]
+  envfold proxy --upstream <origin> [--port 4318] [--field events.*.output]
+  envfold optimize [--field events.*.output]   JSON request on stdin → optimized JSON
+  Built-in providers: openai, gemini, anthropic, ollama, chat. Custom: ./provider.mjs
   envfold auto [target]       Discover and interpret current workspace or target
   envfold watch [target]      Emit snapshots and changes automatically
   envfold diff <before> <after>
@@ -69,6 +75,50 @@ async function main() {
     ...v,
     budget: v.budget === undefined ? undefined : Number(v.budget),
   };
+  if (command === "proxy" || command === "optimize") {
+    if (rest.length) throw Error("Unexpected argument");
+    const config = {
+      budget: options.budget,
+      goal: v.goal,
+      fields: v.field,
+      onReport: v.stats ? (r) => console.error(JSON.stringify(r)) : undefined,
+    };
+    if (command === "proxy") {
+      const { startProxy } = await import("./proxy.js");
+      const server = startProxy({
+        ...config,
+        upstream: v.upstream,
+        port: v.port,
+      });
+      server.on("listening", () =>
+        console.error(
+          "Envfold proxy → http://127.0.0.1:" + server.address().port,
+        ),
+      );
+      server.on("error", (e) => {
+        console.error(e.message);
+        process.exitCode = 1;
+      });
+      return;
+    }
+    const { optimizeRequest } = await import("./agent.js");
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of process.stdin) {
+      size += chunk.length;
+      if (size > 16 * 1024 * 1024) throw Error("Request exceeds 16 MiB");
+      chunks.push(chunk);
+    }
+    let data;
+    try {
+      data = JSON.parse(Buffer.concat(chunks));
+    } catch {
+      throw Error("Expected one JSON request");
+    }
+    if (!data || typeof data !== "object" || (Array.isArray(data) && !v.field))
+      throw Error("Expected a JSON object or array with --field");
+    return console.log(JSON.stringify(optimizeRequest(data, config)));
+  }
   if (command === "ask") {
     const { ask } = await import("./ask.js");
     const response = await ask(rest.join(" "), options);

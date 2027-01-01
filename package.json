@@ -1,6 +1,6 @@
 {
   "name": "envfold",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Turn web pages, files, API specs and terminal output into compact, diffable context for AI agents. CLI, MCP and offline playground.",
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,9 @@
   "exports": {
     ".": "./src/index.js",
     "./core": "./src/core.js",
-    "./agent": "./src/agent.js"
+    "./agent": "./src/agent.js",
+    "./proxy": "./src/proxy.js",
+    "./ask": "./src/ask.js"
   },
   "files": [
     "src",
@@ -38,6 +40,7 @@
     "llm"
   ],
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@google/genai": "^3.12.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "gpt-tokenizer": "^4.1.2",
@@ -52,6 +55,7 @@
     "@fontsource-variable/jetbrains-mono": "^6.0.3",
     "esbuild": "^0.28.2",
     "lucide": "^1.98.0",
+    "ollama": "^0.6.4",
     "prettier": "^3.10.3"
   },
   "repository": "github:QuietJ00/envfold",

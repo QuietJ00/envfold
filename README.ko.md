@@ -6,42 +6,80 @@ AI가 읽을 수 있도록 여러 환경의 상태, 가능한 행동, 변경점�
 
 ![Envfold 데모](docs/studio.png)
 
-## GPT와 Gemini에 자동으로 연결하기
+## 모델과 무관하게 연결하기
 
-사용자는 앱에 평소처럼 요청합니다. 앱이 도구를 호출하면 Envfold가 **도구 결과가 모델로 다시 들어가는 시점**에 긴 텍스트를 줄입니다. 사용자가 매번 파일을 올리거나 변환할 필요가 없습니다. 기존 도구의 실행 권한과 승인 절차는 앱이 관리합니다.
+사용자가 평소처럼 요청하면 앱이 도구를 실행하고, Envfold가 긴 결과를 로컬에서 줄여 다음 모델 호출에 전달합니다. 압축을 위한 모델 호출은 없습니다. 아래 세 가지 방법 중 앱에 맞는 한 가지를 연결하면 매번 사용자가 데이터를 가공할 필요가 없습니다.
 
 ```sh
-npm install github:QuietJ00/envfold#v0.2.0 openai @google/genai
+npm install github:QuietJ00/envfold#v0.3.0
 ```
+
+### 1. 도구 자체에 연결
+
+가장 범용적인 방식입니다. 기존 에이전트에 등록할 도구 함수를 감싸세요. 로컬, 클라우드, 사내 모델 모두 같은 함수를 쓸 수 있습니다.
 
 ```js
-import OpenAI from 'openai'
-import { GoogleGenAI } from '@google/genai'
-import { withEnvfold } from 'envfold/agent'
+import { wrapTool } from 'envfold/agent'
+import { readFile } from 'node:fs/promises'
 
-const options = { budget: 768, onReport: r => console.log(r.before, r.after) }
-// 사용 중인 클라이언트 하나를 선택합니다.
-const gpt = withEnvfold(new OpenAI(), options)
-const gemini = withEnvfold(new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }), options)
+const readPage = wrapTool(() => readFile('examples/checkout.html', 'utf8'), {
+  budget: 768,
+  onReport: ({before, after}) => console.log({before, after})
+})
+console.log(await readPage())
 ```
 
-이후 앱의 기존 호출에서 감싼 클라이언트를 사용하세요. OpenAI Responses의 function_call_output, Chat Completions의 tool 메시지, Gemini generateContent와 generateContentStream의 functionResponse.response.output을 처리합니다. 사용자 지시문, 도구 정의, 호출 ID는 유지합니다. 자체 압축에 LLM을 추가 호출하지 않습니다. 예제와 테스트는 [여기](test/agent.test.js)에 있습니다.
+동기 함수와 Promise를 지원합니다. 문자열이 아닌 반환값은 유지합니다. 문자열 하나만 처리할 때는 `compactToolResult(text, options)`를 쓰세요.
 
-기본 128토큰 이상인 결과에서 축약본이 실제로 작을 때만 교체합니다. 한도는 결과 항목별 축약 목표입니다. 처리할 수 없거나 작은 항목은 원본을 그대로 전달하므로 개인정보 차단 용도로 쓰지 마세요. 정확한 원문, 좌표, 선택자와 원본 ID가 필요한 작업에는 축약을 피하세요. 앱 자체에 이 라이브러리를 연결하거나 MCP를 등록해야 합니다. 일반 ChatGPT나 Gemini 웹사이트에는 자동으로 적용되지 않습니다.
+### 2. 앱의 API 주소만 변경
+
+Python 등 다른 언어로 만든 앱에서도 API 주소를 바꿀 수 있다면 로컬 프록시를 사용할 수 있습니다. 예를 들어 Ollama가 11434 포트에서 실행 중이면 다음 명령을 실행하고 앱의 호스트를 `http://127.0.0.1:4318`로 설정하세요. 모델 이름과 API 경로는 그대로 유지합니다.
+
+```sh
+npx envfold proxy --upstream http://127.0.0.1:11434 --stats
+```
+
+클라우드 서비스는 `https://api.anthropic.com`처럼 신뢰하는 HTTPS 서버의 주소를 지정하세요. 버전 경로는 클라이언트 쪽에 유지합니다. 클라이언트의 인증 헤더가 지정한 서버로 전달됩니다. 프록시는 로컬 IPv4에서 일반 API 클라이언트의 GET과 최대 16 MiB의 비압축 JSON POST를 받으며 SSE를 포함한 응답을 스트리밍합니다. 브라우저 요청, WebSocket, gRPC는 이 경로에서 지원하지 않습니다. 요청에 서명하는 서비스라면 서명 전에 SDK에서 처리하세요.
+
+자체 JSON 규격은 도구 결과가 들어가는 경로만 한 번 지정하세요. 별표는 배열의 각 항목입니다. `--field`를 여러 번 지정할 수 있습니다. 지정한 경우 자동 감지를 대신하며, 일치하지 않는 필드는 건드리지 않습니다.
+
+```sh
+npx envfold proxy --upstream http://127.0.0.1:8000 --field 'events.*.observation'
+npx envfold optimize --field 'events.*.observation' < request.json
+```
+
+### 3. 기존 SDK 감싸기
+
+```js
+import { withEnvfold } from 'envfold/agent'
+
+export function connect(client) {
+  return withEnvfold(client, { budget: 768 })
+}
+
+export function connectPrivate(client) {
+  return withEnvfold(client, {
+    methods: ['inference.send'],
+    fields: ['events.*.observation']
+  })
+}
+```
+
+기본 감지 대상은 Chat Completions와 Ollama의 도구 메시지, Responses의 function_call_output, Claude Messages의 tool_result, Gemini의 functionResponse.response.output, Converse 형식의 toolResult 텍스트입니다. 자체 요청은 전송 전 `optimizeRequest(body, options)`에 넣거나 `transform(body, compact)`로 처리할 필드를 지정할 수 있습니다. 모델 이름은 감지에 사용하지 않습니다.
+
+기본적으로 128토큰 이상인 결과에서 축약본이 작을 때만 교체합니다. 기본 계산은 o200k_base 기준이며, SDK에 동기 `count(text)`를 넣으면 다른 토크나이저로 최종 절감 여부를 비교할 수 있습니다. 후보 선택은 o200k_base를 씁니다. 한도는 결과 항목별 목표입니다. 정확한 원문, 좌표, 선택자나 ID가 필요한 작업은 원본을 유지하세요. 실행 권한과 승인은 앱이 관리합니다. 일반 채팅 웹사이트는 해당 서비스가 허용하는 연결 방식이 있어야 합니다.
 
 ### 명령 하나로 질문하기
 
 ```sh
-envfold ask "결제할 때 어떤 항목이 필수야?" --source ./examples/checkout.html --dry-run
+npx envfold ask "결제할 때 어떤 항목이 필수야?" --source ./examples/checkout.html --dry-run
+npx envfold ask "필수 항목은?" --source ./examples/checkout.html --provider ollama --model "$MY_MODEL"
+npx envfold ask "필수 항목은?" --source ./examples/checkout.html --endpoint http://127.0.0.1:8000/v1/chat/completions --model "$MY_MODEL"
 ```
 
-위 명령은 모델로 보낼 내용을 로컬에서 미리 보여 줍니다. 실제 사용 시 ENVFOLD_SOURCE, ENVFOLD_PROVIDER(openai 또는 gemini), ENVFOLD_MODEL과 해당 서비스의 OPENAI_API_KEY 또는 GEMINI_API_KEY를 실행 환경에 한 번 설정하세요. 이후에는 아래처럼 요청합니다.
+MY_MODEL은 해당 서버의 모델 이름으로 설정하세요. 기본 제공 방식은 openai, gemini, anthropic, ollama, chat입니다. ENVFOLD_SOURCE, ENVFOLD_MODEL, ENVFOLD_PROVIDER, ENVFOLD_ENDPOINT로 기본값을 정할 수 있습니다. 클라우드 SDK는 각 서비스의 API 키를 사용합니다. chat과 ollama는 ENVFOLD_API_KEY가 설정돼 있으면 해당 키를 서버로 전송합니다. 독자 프로토콜은 build와 run을 구현한 [제공자 예제](examples/provider.mjs)를 참고해 `--provider ./examples/provider.mjs`로 연결하세요. 미리보기에서도 모듈의 build 함수가 실행되므로 신뢰하는 코드만 사용하세요.
 
-```sh
-envfold ask "결제할 때 어떤 항목이 필수야?" --stats
-```
-
-실행하면 지정한 소스에서 추려낸 내용과 질문이 해당 서비스에 전송되며 API 사용료가 발생할 수 있습니다. 이 명령은 읽고 답하는 용도입니다. 예제 결제 화면의 도구 결과가 378에서 129토큰으로 줄었습니다. o200k_base로 표시 문구까지 측정한 값이며 전체 요청, Gemini 과금 토큰 수 또는 응답 속도 개선율과 다릅니다.
+미리보기 옵션을 빼면 질문과 추려낸 정보가 지정한 서비스에 전송되고 API 사용료가 발생할 수 있습니다. 이 명령은 질문에 답하는 용도입니다. 예제 결제 화면의 도구 결과는 378에서 129토큰으로 줄었습니다. 전체 요청이나 실제 과금액과는 다릅니다. [기본 SDK 테스트](test/agent.test.js)와 [범용 연결 테스트](test/universal.test.js)는 로컬 모의 서버로 검증합니다.
 
 ## 바로 실행하기
 
@@ -50,7 +88,7 @@ envfold ask "결제할 때 어떤 항목이 필수야?" --stats
 터미널은 Node.js 22.13 이상이 필요합니다.
 
 ```sh
-npm install -g github:QuietJ00/envfold#v0.2.0
+npm install -g github:QuietJ00/envfold#v0.3.0
 echo '<button id="pay">결제하기</button>' | envfold -
 envfold https://example.org --budget 512 --stats
 envfold . --goal "package" --json
