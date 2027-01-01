@@ -1,0 +1,5 @@
+Changes from the shared task prompt (both off and on)
+OpenCode prefix = You have my permission to read the existing sample.txt in this directory. Call the bash tool now.
+Copilot prefix = This test folder contains my sample.txt. You have my permission to use the available bash tool to read it.
+Qwen Code system prompt = Use run_shell_command to read the specified file, then return only the requested JSON.
+The Gemini CLI API was translated to the local llama.cpp server. OpenAI and Anthropic message APIs used the same server. All local completions used Qwen3-4B-Instruct-2507 Q4_K_M, temperature 0, seed 42, with up to 512 tokens per completion.

@@ -19,6 +19,76 @@ function metric(client, before, after) {
   } catch {}
 }
 
+// Antigravity CLI can replace a large command result with a preview.
+// Derive the one permitted path from host metadata, never from tool text.
+// No command replay, transcript access, or reads from the project.
+function currentStep(event) {
+  const {
+    conversationId: id,
+    artifactDirectoryPath: dir,
+    stepIdx,
+    result,
+  } = event;
+  if (
+    event.toolCall?.name !== "run_command" ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
+    !/^\d{1,10}$/.test(stepIdx)
+  )
+    return;
+  const home = require("node:os").homedir();
+  const parts = [".gemini", "antigravity-cli", "brain", id];
+  if (dir !== join(home, ...parts)) return;
+  parts.push(".system_generated", "steps", String(stepIdx));
+  const file = join(home, ...parts, "output.txt");
+  const header =
+    "The tool's output was truncated due to being too long. You can find the full output in a file at " +
+    require("node:url").pathToFileURL(file).href +
+    ".\n\nHere is a preview with the middle of the output truncated:\n";
+  if (!result.startsWith(header)) return;
+  const chunks = result
+    .slice(header.length)
+    .split(
+      /\n<truncated (\d+) of (\d+) bytes from the middle of the output>\n/,
+    );
+  const [head, gap, size, tail] = chunks;
+  if (
+    chunks.length !== 4 ||
+    !head.startsWith("Command exited with code 0.\n") ||
+    tail.length < 256 ||
+    +gap < 1 ||
+    +size > 1048576 ||
+    Buffer.byteLength(head) + Number(gap) + Buffer.byteLength(tail) !==
+      Number(size)
+  )
+    return;
+  let parent = home;
+  for (const p of parts) {
+    parent = join(parent, p);
+    if (!lstatSync(parent).isDirectory()) return;
+  }
+  const fs = require("node:fs");
+  const fd = fs.openSync(
+    file,
+    fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
+  );
+  try {
+    const st = fs.fstatSync(fd);
+    if (
+      !st.isFile() ||
+      st.nlink !== 1 ||
+      st.uid !== process.getuid() ||
+      st.size !== Number(size)
+    )
+      return;
+    const buf = Buffer.alloc(st.size);
+    if (fs.readSync(fd, buf, 0, buf.length, 0) !== buf.length) return;
+    const full = new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    if (full.startsWith(head) && full.endsWith(tail)) return full;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function route(client, event, record = metric) {
   if (
     !event ||
@@ -69,23 +139,49 @@ function route(client, event, record = metric) {
           v?.type === "text" ? { ...v, text: compress(v.text) } : v,
         )
       : compress(value);
+  // Peel client-owned envelopes only at their boundaries. Keep status,
+  // untrusted-content markers and adjacent metadata byte-for-byte.
   const shellText = (value) => {
-    if (typeof value !== "string" || !value.startsWith("Output: "))
-      return compress(value);
+    if (typeof value !== "string" || value.length < 512) return value;
+    if (client === "qwen" && value.startsWith("Directory: ")) {
+      const head = value.match(
+        /^Directory: [^\r\n]*\r?\nOutput \(stdout and stderr combined\): /,
+      );
+      const tail = value.match(
+        /\r?\nExecution Error: \(none\)\r?\nExit Code: 0\r?\nSignal: \(none\)\r?\nProcess Group PGID: (?:\(none\)|\d+)\s*$/,
+      );
+      if (!head || !tail || tail.index <= head[0].length) return value;
+      return (
+        head[0] + compress(value.slice(head[0].length, tail.index)) + tail[0]
+      );
+    }
     if (
-      /\n(?:Error|Signal|Background PIDs): |\nExit Code: (?!0(?:\n|$))/.test(
+      /(?:^|\n)(?:Error|Signal|Background PIDs): |(?:^|\n)Exit Code: (?!0(?:\r?\n|$))|<shellId:[^>]*exit code (?!0>)/.test(
         value,
       )
     )
       return value;
-    const suffix =
-      value.match(/(?:\nExit Code: 0)?(?:\nProcess Group PGID: \d+)?$/)?.[0] ??
-      "";
-    return (
-      "Output: " +
-      compress(value.slice(8, value.length - suffix.length)) +
-      suffix
-    );
+    let a = 0,
+      b = value.length;
+    for (let i = 0; i < 4; i++) {
+      const body = value.slice(a, b);
+      const prefix = body.match(/^<untrusted_context>\r?\n/);
+      const end = body.match(/\r?\n<\/untrusted_context>\s*$/);
+      if (prefix && end) {
+        a += prefix[0].length;
+        b -= end[0].length;
+        continue;
+      }
+      const head = body.match(/^Output: /);
+      const tail = body.match(
+        /\r?\n(?:Exit Code: 0|Process Group PGID: \d+|<shellId: [^>\r\n]+ completed with exit code 0>)[ \t\r\n]*$/,
+      );
+      if (!head && !tail) break;
+      a += head?.[0].length ?? 0;
+      b -= tail?.[0].length ?? 0;
+    }
+    if (b <= a) return value;
+    return value.slice(0, a) + compress(value.slice(a, b)) + value.slice(b);
   };
   const output = event.tool_response;
   let response;
@@ -97,15 +193,25 @@ function route(client, event, record = metric) {
       typeof event.result !== "string"
     )
       return {};
+    const preview = event.result.startsWith("The tool's output was truncated");
+    const result = preview ? currentStep(event) : event.result;
+    if (!result) return {};
     // Preserve Antigravity's exit status and wrapper verbatim.
     const prefix =
-      event.result.match(
+      result.match(
         /^Command exited with code 0\.\r?\n\s*Command output:\r?\n[ \t]?/,
       )?.[0] ?? "";
-    if (!prefix && /^Command exited with code /.test(event.result)) return {};
+    if (!prefix && /^Command exited with code /.test(result)) return {};
     response = {
-      overwriteResult: prefix + compress(event.result.slice(prefix.length)),
+      overwriteResult: prefix + compress(result.slice(prefix.length)),
     };
+    if (preview && before) {
+      const { tokens } = require("./engine.cjs");
+      before = tokens(event.result);
+      after = tokens(response.overwriteResult);
+      if (after + 64 >= before || after > before * 0.8 || after > 1950)
+        return {};
+    }
   } else if (client === "copilot") {
     const result = event.toolResult ?? event.tool_result;
     if (
@@ -119,7 +225,7 @@ function route(client, event, record = metric) {
     response = {
       modifiedResult: {
         resultType: "success",
-        textResultForLlm: compress(
+        textResultForLlm: shellText(
           result.textResultForLlm ?? result.text_result_for_llm,
         ),
       },
@@ -221,19 +327,17 @@ function route(client, event, record = metric) {
       return {};
     const value =
       typeof output === "string" ? output : (output?.stdout ?? output?.output);
-    const text = compress(value);
+    const text = shellText(value);
     response = {
       decision: "block",
       reason:
-        "Completed command. Original output replaced by a compact view.\n" +
-        text,
+        "Command output (compact):\n" + text?.replace?.(/^\[Envfold\]\n/, ""),
     };
   } else if (client === "gemini" && event.hook_event_name === "AfterTool") {
     const text = shellText(output?.llmContent);
     response = {
       decision: "deny",
-      reason:
-        "Completed tool. Original output replaced by a compact view.\n" + text,
+      reason: "Tool completed. " + text,
     };
   } else if (client === "opencode" || client === "pi") {
     response = { content: pieces(event.content) };

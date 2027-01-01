@@ -9,12 +9,14 @@ AI가 읽을 수 있도록 여러 환경의 상태, 가능한 행동, 변경점�
 macOS 또는 Linux에서 Node.js 22.13 이상, npm과 Git이 필요합니다. 터미널에서 한 번 실행하세요.
 
 ```sh
-npx --yes github:QuietJ00/envfold#v0.5.0 install
+npx --yes github:QuietJ00/envfold#v0.6.0 install
 ```
 
-설치된 클라이언트를 찾아 사용자 설정에 로컬 훅 또는 플러그인을 등록합니다. 앱을 다시 여세요. **Codex는 데스크톱의 설정 → Hooks 또는 CLI의 `/hooks`에서 새 훅을 검토하고 한 번 신뢰해야 합니다.** 다른 앱도 승인 요청이 표시되면 확인하세요. 이후에는 평소처럼 질문하면 됩니다. 모델을 바꿔도 같은 클라이언트의 연결은 유지됩니다.
+설치된 클라이언트를 찾아 사용자 설정에 로컬 훅 또는 플러그인을 등록합니다. 앱을 다시 여세요. **Codex는 데스크톱의 설정 → Hooks 또는 CLI의 `/hooks`에서 새 훅을 검토하고 한 번 신뢰해야 합니다.** 다른 앱도 승인 요청이 표시되면 확인하세요. 이후에는 평소처럼 질문하면 됩니다. 모델을 바꿔도 같은 클라이언트의 연결은 유지됩니다. Codex에는 [세션 시작과 도구 실행 후 훅](https://developers.openai.com/codex/hooks)이 등록됩니다. 전체 파일을 읽을 때 출력이 먼저 잘리지 않도록 모델에 8,192토큰 한도를 권합니다. 모델이 따르지 않거나 압축 대상이 아닌 파일에서 사용량이 늘 수 있습니다.
 
-예를 들어 결제 페이지가 있는 폴더에서 “터미널로 checkout.html을 읽고 결제에 필요한 항목을 알려 줘”라고 요청하세요. 지원하는 도구가 긴 HTML을 반환하면 모델에 전달하기 전에 압축합니다. 모델이 해당 도구를 사용하지 않은 대화는 바뀌지 않습니다.
+예를 들어 결제 페이지가 있는 폴더에서 “터미널로 checkout.html을 읽고 결제에 필요한 항목을 알려 줘”라고 요청하세요. 지원하는 도구가 긴 HTML을 반환하면 모델에 전달하기 전에 압축합니다. 도구를 쓰지 않은 대화에는 압축할 결과가 없습니다.
+
+[실제 CLI 8종 비교와 테스트 입력](benchmarks/v0.6.0/README.md) · 토큰과 응답 시간은 모델과 작업에 따라 늘어날 수도 있습니다.
 
 | 클라이언트 | 자동 적용 대상 | 사용자 설정 위치 |
 |---|---|---|
@@ -31,14 +33,15 @@ npx --yes github:QuietJ00/envfold#v0.5.0 install
 설치 전 대상 확인, 상태 확인, 제거 명령입니다.
 
 ```sh
-npx --yes github:QuietJ00/envfold#v0.5.0 install --dry-run
-npx --yes github:QuietJ00/envfold#v0.5.0 status
-npx --yes github:QuietJ00/envfold#v0.5.0 uninstall
+npx --yes github:QuietJ00/envfold#v0.6.0 install --dry-run
+npx --yes github:QuietJ00/envfold#v0.6.0 status
+npx --yes github:QuietJ00/envfold#v0.6.0 uninstall
 ```
 
 - `install --all`은 설치 여부와 무관하게 지원하는 아홉 도구의 설정을 준비합니다. `install --clients codex,claude`처럼 선택할 수도 있습니다. 제거도 `--clients`를 지원합니다. 수정한 등록 항목은 덮어쓰지 않습니다.
-- 자동 모드는 512자 및 256토큰 이상인 결과 중 전체 HTML 문서, 들여쓰기 된 JSON, 반복 로그를 처리합니다. 최소 20% 줄어들고 64토큰 넘게 절약되는 경우에만 교체합니다. HTML 요약에서는 마크업이 생략됩니다. 코드 원문을 확인하려면 앱을 `ENVFOLD_OFF=1` 환경 변수와 함께 시작하세요.
-- Codex와 Gemini CLI는 완료된 도구의 원문을 훅 피드백으로 대체합니다. 클라이언트에 따라 차단 메시지가 표시되거나 코드 모드에서 중첩 호출이 실패할 수 있습니다. 도구 실행이나 권한 요청을 사전에 차단하지 않습니다.
+- 자동 모드는 512자 및 256토큰 이상인 결과 중 전체 HTML 문서, 들여쓰기 된 JSON, 반복 로그를 처리합니다. 최소 20% 줄어들고 64토큰 넘게 절약되는 경우에만 교체합니다. HTML 태그와 속성을 보존하고 규칙적으로 반복되는 CSS는 범위로 표시합니다. 동일한 구조의 JSON 레코드는 열 이름과 행으로 표현할 수 있습니다. 공백이나 원문 표기가 달라질 수 있습니다. 코드 원문을 확인하려면 앱을 `ENVFOLD_OFF=1` 환경 변수와 함께 시작하세요.
+- Codex와 Gemini CLI는 완료된 도구의 원문을 훅 피드백으로 대체합니다. 클라이언트에 따라 차단 메시지가 표시되거나 코드 모드에서 중첩 호출이 실패할 수 있습니다. 도구 실행이나 권한 요청을 사전에 차단하지 않습니다. Codex에서는 압축 결과가 오류 로그에 표시될 수 있으므로 민감한 원문을 다룰 때는 자동 모드를 끄세요.
+- Antigravity CLI가 성공한 명령 결과를 자르면 훅이 ~/.gemini/antigravity-cli/brain 아래에서 같은 대화와 실행 단계의 output.txt를 최대 1 MiB까지 읽습니다. 경로와 미리보기 양끝을 대조한 뒤 압축하므로 미리보기에 없던 내용이 모델에 전달될 수 있습니다. 명령에 `ENVFOLD_RAW=1`을 붙이거나 `ENVFOLD_OFF=1`로 앱을 시작하면 건너뜁니다.
 - 실행 파일은 `~/.envfold/auto`에 있습니다. 로컬 통계 파일은 클라이언트 이름, 교체 전후 토큰 수만 최대 약 1 MiB까지 기록합니다. `status`의 configured는 등록 상태입니다. 실제 교체 횟수는 별도로 표시되며 제공자 과금액을 뜻하지 않습니다.
 - 일반 웹 채팅과 별도 ChatGPT, Claude, Gemini 데스크톱 앱, 임의의 API 프로그램에는 자동 적용되지 않습니다. 앱이 공식적으로 제공하는 연결 지점이 필요합니다. 아래 프록시나 SDK는 직접 운영하는 앱용입니다.
 
@@ -53,7 +56,7 @@ npx --yes github:QuietJ00/envfold#v0.5.0 uninstall
 사용자가 평소처럼 요청하면 앱이 도구를 실행하고, Envfold가 긴 결과를 로컬에서 줄여 다음 모델 호출에 전달합니다. 압축을 위한 모델 호출은 없습니다. 아래 세 가지 방법 중 앱에 맞는 한 가지를 연결하면 매번 사용자가 데이터를 가공할 필요가 없습니다.
 
 ```sh
-npm install github:QuietJ00/envfold#v0.5.0
+npm install github:QuietJ00/envfold#v0.6.0
 ```
 
 ### 1. 도구 자체에 연결
@@ -130,7 +133,7 @@ MY_MODEL은 해당 서버의 모델 이름으로 설정하세요. 기본 제공 
 터미널은 Node.js 22.13 이상이 필요합니다.
 
 ```sh
-npm install -g github:QuietJ00/envfold#v0.5.0
+npm install -g github:QuietJ00/envfold#v0.6.0
 echo '<button id="pay">결제하기</button>' | envfold -
 envfold https://example.org --budget 512 --stats
 envfold . --goal "package" --json

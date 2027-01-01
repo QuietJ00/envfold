@@ -26,7 +26,8 @@ import {
 import { registry, clients } from "./clients.js";
 import pkg from "../package.json" with { type: "json" };
 const { version } = pkg;
-const read = (file) => readFileSync(file, "utf8");
+const read = (file) =>
+  readFileSync(file, String(file).endsWith("/ranks.bin") ? null : "utf8");
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
 function decode(text) {
   const errors = [];
@@ -145,6 +146,19 @@ function candidate(client, root, env) {
 }\n`;
   return { path, detected, entry };
 }
+// Codex can discard the middle of a file before PostToolUse. Ask the
+// model to leave headroom only for full-file reads, without modifying a
+// command, granting permission, or reading the source a second time.
+const readHint = {
+  matcher: "^(startup|resume|compact)$",
+  hooks: [
+    {
+      type: "command",
+      timeout: 2,
+      command: `if [ "$ENVFOLD_OFF" != 1 ]; then printf '%s' 'For full-file shell reads, set max_output_tokens to 8192 to avoid truncation before Envfold compaction.'; fi`,
+    },
+  ],
+};
 function regular(file) {
   try {
     const stat = lstatSync(file);
@@ -282,17 +296,19 @@ export function integrate(
   const report = action === "status";
   const remove = action === "uninstall";
   const counts = report ? stats(root) : {};
-  const runtime = ["engine.cjs", "hook.cjs"];
+  const runtime = ["ranks.bin", "engine.cjs", "hook.cjs"];
   const bundled = (name) =>
     read(
       new URL(
-        name === "engine.cjs" ? "../runtime/engine.cjs" : "./hook.cjs",
+        name === "hook.cjs" ? "./hook.cjs" : "../runtime/" + name,
         import.meta.url,
       ),
     );
   const currentRuntime =
     report &&
-    runtime.every((name) => regular(join(root, name))?.text === bundled(name));
+    runtime.every((name) =>
+      equal(regular(join(root, name))?.text, bundled(name)),
+    );
   for (const client of clients) {
     const current = candidate(client, root, process.env);
     const prev = state.clients[client];
@@ -319,6 +335,12 @@ export function integrate(
     const { group: key = "hooks", versioned } = registry[client];
     const before = regular(path);
     if (report) {
+      const hintPresent =
+        client !== "codex" ||
+        (equal(prev.hint?.entry, readHint) &&
+          decode(before?.text ?? "{}").hooks?.SessionStart?.some((item) =>
+            equal(item, readHint),
+          ));
       const present = event
         ? decode(before?.text ?? "{}")[key]?.[event]?.some((e) =>
             equal(e, prev.entry),
@@ -327,7 +349,7 @@ export function integrate(
       results.push({
         client,
         status:
-          present && currentRuntime && equal(entry, prev.entry)
+          hintPresent && present && currentRuntime && equal(entry, prev.entry)
             ? "configured"
             : "check installation",
         counts: counts[client] ?? { rewrites: 0 },
@@ -344,7 +366,36 @@ export function integrate(
         info.createdHooks = doc[key] === undefined;
         info.createdEvent = doc[key]?.[event] === undefined;
       }
-      text = planJSON(raw, event, entry, prev, remove, key, versioned);
+      text = raw;
+      if (client === "codex" && remove && prev.hint) {
+        text = planJSON(
+          text,
+          "SessionStart",
+          readHint,
+          prev.hint,
+          true,
+          key,
+          false,
+        );
+      }
+      text = planJSON(text, event, entry, prev, remove, key, versioned);
+      if (client === "codex" && !remove) {
+        text = planJSON(
+          text,
+          "SessionStart",
+          readHint,
+          prev?.hint,
+          false,
+          key,
+          false,
+        );
+        info.hint = {
+          createdHooks: false,
+          createdEvent:
+            prev?.hint?.createdEvent ?? doc.hooks?.SessionStart === undefined,
+          entry: readHint,
+        };
+      }
       if (remove && info.created && /^\s*\{\s*\}\s*$/.test(text)) text = null;
     } else {
       if (before && before.text !== prev?.entry)
@@ -372,7 +423,7 @@ export function integrate(
       const file = join(root, name);
       const text = bundled(name);
       const before = regular(file);
-      if (before?.text !== text) changes.unshift({ file, before, text });
+      if (!equal(before?.text, text)) changes.unshift({ file, before, text });
     }
   }
   if (cleanup) {
@@ -388,7 +439,7 @@ export function integrate(
     const applied = [];
     try {
       for (const c of changes) {
-        if (regular(c.file)?.text !== c.before?.text)
+        if (!equal(regular(c.file)?.text, c.before?.text))
           throw Error("File changed during setup: " + c.file);
         replace(c.file, c.text, c.before?.mode);
         applied.push(c);

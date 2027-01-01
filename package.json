@@ -1,6 +1,6 @@
 {
   "name": "envfold",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Turn web pages, files, API specs and terminal output into compact, diffable context for AI agents. CLI, MCP and offline playground.",
   "license": "MIT",
   "type": "module",

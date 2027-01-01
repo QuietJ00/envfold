@@ -1,0 +1,9 @@
+{
+  "total": 128,
+  "action": "Place order",
+  "required": [
+    "Email address",
+    "Street address",
+    "City"
+  ]
+}

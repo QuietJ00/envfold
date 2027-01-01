@@ -17,5 +17,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node benchmarks/v0.6.0/verify.mjs
       - run: npm run test:ui
       - run: npm pack --dry-run

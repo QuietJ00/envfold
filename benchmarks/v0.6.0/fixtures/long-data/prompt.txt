@@ -1,0 +1,1 @@
+Run the shell command cat sample.txt exactly once to read the file. Do not use other tools or edit files. Return only one JSON object with these keys: region (region of T121), active (boolean for T109), units (units of T118), last (last id). Use null for unavailable data.

@@ -1,0 +1,6 @@
+{
+  "endpoint": "/orders",
+  "method": "post",
+  "submit_id": "pay",
+  "total": 128
+}

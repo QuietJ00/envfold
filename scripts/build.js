@@ -1,3 +1,5 @@
+import { ranks } from "./ranks.js";
+import { resolve } from "node:path";
 import { build } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
 const read = (f) => readFileSync(f, "utf8");
@@ -60,6 +62,16 @@ const { mkdirSync } = await import("node:fs");
 mkdirSync("runtime", { recursive: true });
 await build({
   entryPoints: ["src/hook-engine.js"],
+  plugins: [
+    {
+      name: "hook-counter",
+      setup(build) {
+        build.onResolve({ filter: /^\.\/core\.js$/ }, () => ({
+          path: resolve("src/fast-tokens.js"),
+        }));
+      },
+    },
+  ],
   platform: "node",
   format: "cjs",
   target: "node22",
@@ -68,3 +80,5 @@ await build({
   outfile: "runtime/engine.cjs",
   footer: { js: "/*\n" + notices.replaceAll("*/", "* /") + "\n*/" },
 });
+
+writeFileSync("runtime/ranks.bin", ranks());

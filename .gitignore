@@ -4,3 +4,6 @@ node_modules/
 .env*
 coverage/
 *.local.*
+
+# Keep private CLI transcripts and local reports outside published results.
+/benchmarks/*-local/

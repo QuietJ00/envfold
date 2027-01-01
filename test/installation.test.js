@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   mkdtempSync,
+  symlinkSync,
+  renameSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -442,4 +444,152 @@ test("status catches drift without executing changed files and repair is idempot
   run("install");
   assert.deepEqual(status(), ["configured"]);
   run("uninstall");
+});
+test("client shells keep trust and status envelopes intact around the compact result", (t) => {
+  const { run, hook } = sandbox(t);
+  run("install", "--clients", "gemini,copilot,qwen,codex");
+  const footer = "\n<shellId: 42 completed with exit code 0>\n";
+  const copilot = (text) =>
+    hook("copilot", {
+      toolName: "bash",
+      toolResult: { resultType: "success", textResultForLlm: text },
+    });
+  const result = copilot(html + footer).modifiedResult.textResultForLlm;
+  assert(result.startsWith("[Envfold]"));
+  assert(result.endsWith(footer));
+  assert.deepEqual(copilot(html + footer.replace("code 0", "code 1")), {});
+  const prefix = "<untrusted_context>\nOutput: ";
+  const end = "\nProcess Group PGID: 89\n</untrusted_context>\n";
+  const evt = {
+    tool_name: "run_shell_command",
+    tool_response: { llmContent: prefix + html + end },
+  };
+  const q = hook("qwen", { ...evt, hook_event_name: "PostToolUse" })
+    .hookSpecificOutput.updatedToolOutput.llmContent;
+  const g = hook("gemini", { ...evt, hook_event_name: "AfterTool" }).reason;
+  for (const str of [q, g]) {
+    assert(str.includes(prefix + "[Envfold]"));
+    assert(str.endsWith(end));
+    assert(str.includes('action="/orders"'));
+  }
+  const truncated =
+    "Warning: truncated output (original token count: 2000)\n" +
+    "x\n".repeat(1000);
+  assert.deepEqual(
+    hook("codex", {
+      hook_event_name: "PostToolUse",
+      tool_name: "Bash",
+      tool_response: truncated,
+    }),
+    {},
+  );
+});
+test("Codex read hint is scoped, removable and respects the off switch", (t) => {
+  const { home, env, run, get, settings } = sandbox(t);
+  mkdirSync(join(home, "my codex"));
+  const original = {
+    hooks: {
+      SessionStart: [
+        {
+          matcher: "startup",
+          hooks: [{ type: "command", command: "echo keep" }],
+        },
+      ],
+    },
+  };
+  writeFileSync(settings("codex"), JSON.stringify(original));
+  for (let i = 0; i < 2; i++) run("install", "--clients", "codex");
+  const list = get("codex").hooks.SessionStart;
+  assert.equal(list.length, 2);
+  const cmd = list[1].hooks[0].command;
+  assert.match(
+    execFileSync("/bin/sh", ["-c", cmd], { env, encoding: "utf8" }),
+    /max_output_tokens/,
+  );
+  assert.equal(
+    execFileSync("/bin/sh", ["-c", cmd], {
+      env: { ...env, ENVFOLD_OFF: "1" },
+      encoding: "utf8",
+    }),
+    "",
+  );
+  run("uninstall");
+  assert.deepEqual(get("codex"), original);
+});
+
+test("Qwen combined output keeps its directory and every process status field", (t) => {
+  const { run, hook } = sandbox(t);
+  run("install", "--clients", "qwen");
+  const head = "Directory: (root)\nOutput (stdout and stderr combined): ";
+  const tail =
+    "\nExecution Error: (none)\nExit Code: 0\nSignal: (none)\nProcess Group PGID: (none)";
+  const send = (llmContent) =>
+    hook("qwen", {
+      tool_name: "run_shell_command",
+      hook_event_name: "PostToolUse",
+      tool_response: { llmContent },
+    });
+  const text = send(head + html + tail).hookSpecificOutput.updatedToolOutput
+    .llmContent;
+  assert(text.startsWith(head + "[Envfold]"));
+  assert(text.endsWith(tail));
+  for (const bad of [
+    tail.replace("Code: 0", "Code: 1"),
+    tail.replace("Signal: (none)", "Signal: KILL"),
+    "",
+  ])
+    assert.deepEqual(send(head + html + bad), {});
+});
+
+test("Antigravity accepts only verified output for the current command and step", (t) => {
+  const { home, run, hook } = sandbox(t);
+  run("install", "--clients", "antigravity");
+  const id = "abcd0000-0123-4567-89ab-cdef01234567";
+  const dir = join(home, ".gemini", "antigravity-cli", "brain", id);
+  const parent = join(dir, ".system_generated", "steps", "2");
+  mkdirSync(parent, { recursive: true });
+  const file = join(parent, "output.txt");
+  const full =
+    "Command exited with code 0.\n\nCommand output:\n" +
+    "syncing data\r\n".repeat(700) +
+    "WARN code=W237\r\n" +
+    "flushing items\r\n".repeat(700);
+  writeFileSync(file, full);
+  const result =
+    "The tool's output was truncated due to being too long. You can find the full output in a file at " +
+    pathToFileURL(file).href +
+    ".\n\nHere is a preview with the middle of the output truncated:\n" +
+    full.slice(0, 3200) +
+    "\n<truncated " +
+    (full.length - 6400) +
+    " of " +
+    full.length +
+    " bytes from the middle of the output>\n" +
+    full.slice(-3200);
+  const apply = (overrides = {}) =>
+    hook("antigravity", {
+      conversationId: id,
+      artifactDirectoryPath: dir,
+      stepIdx: "2",
+      hookEventName: "PostToolUse",
+      toolCall: { name: "run_command", args: {} },
+      result,
+      ...overrides,
+    });
+  const value = apply().overwriteResult;
+  assert.match(value, /WARN code=W237/);
+  assert.ok(!value.includes(home));
+  for (const v of [
+    { stepIdx: "3" },
+    { conversationId: ".." },
+    { artifactDirectoryPath: home },
+    { result: result.replace("syncing", "hacking") },
+    { result: result.replace("output.txt", "other.txt") },
+    { toolCall: { name: "read_file" } },
+  ])
+    assert.deepEqual(apply(v), {});
+  const alt = join(home, "other");
+  renameSync(file, alt);
+  symlinkSync(alt, file);
+  assert.deepEqual(apply(), {});
 });

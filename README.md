@@ -9,12 +9,14 @@ Give an AI agent a compact view of what it can see, what it can do and what chan
 Use macOS or Linux with Node.js 22.13+, npm and Git. Run the following once.
 
 ```sh
-npx --yes github:QuietJ00/envfold#v0.5.0 install
+npx --yes github:QuietJ00/envfold#v0.6.0 install
 ```
 
-Restart detected clients. **In Codex, review and trust the hook once in Settings → Hooks (desktop) or `/hooks` (CLI).** Respect any other client review prompts. Then ask normally. You can switch models inside the same client without changing the integration.
+Restart detected clients. **In Codex, review and trust the hooks once in Settings → Hooks (desktop) or `/hooks` (CLI).** Respect any other client review prompts. Then ask normally. You can switch models inside the same client without changing the integration. Codex registers [SessionStart and PostToolUse hooks](https://developers.openai.com/codex/hooks). The startup hint suggests an 8,192-token output limit for full-file shell reads to reduce upstream truncation. Models may ignore it, and uncompressed reads can cost more.
 
-Try asking your agent to use its shell to read examples/checkout.html and identify the required checkout fields. Once a supported tool returns a long HTML page, Envfold shortens it locally before the next inference request. Conversations that never use these tools are unaffected.
+Try asking your agent to use its shell to read examples/checkout.html and identify the required checkout fields. Once a supported tool returns a long HTML page, Envfold shortens it locally before the next inference request. Only eligible tool results can be compacted.
+
+[Eight live CLI comparisons and test inputs](benchmarks/v0.6.0/README.md) · Token counts and response times can increase on individual tasks.
 
 | Client | Eligible results | Default user config |
 |---|---|---|
@@ -31,14 +33,15 @@ Try asking your agent to use its shell to read examples/checkout.html and identi
 Preview, inspect, or remove the integration with these commands.
 
 ```sh
-npx --yes github:QuietJ00/envfold#v0.5.0 install --dry-run
-npx --yes github:QuietJ00/envfold#v0.5.0 status
-npx --yes github:QuietJ00/envfold#v0.5.0 uninstall
+npx --yes github:QuietJ00/envfold#v0.6.0 install --dry-run
+npx --yes github:QuietJ00/envfold#v0.6.0 status
+npx --yes github:QuietJ00/envfold#v0.6.0 uninstall
 ```
 
 - Use `install --all` to prepare user settings for all nine clients, even those installed later. Use `--clients codex,claude` to target a subset during installation or removal. Setup preserves unrelated entries and stops on conflicting local edits.
-- Automatic mode considers complete HTML pages, formatted JSON and repeated lines of at least 512 characters and 256 tokens. It only substitutes a result when the candidate saves over 64 tokens and at least 20%. HTML views omit markup. Launch a client with `ENVFOLD_OFF=1` for raw outputs.
-- Codex and Gemini CLI use post-execution feedback to replace the original result. Clients may show a blocked-result notice. Nested code-mode calls can reject the feedback. No hook authorizes, modifies or prevents execution of the underlying command.
+- Automatic mode considers complete HTML pages, formatted JSON and repeated lines of at least 512 characters and 256 tokens. It only substitutes a result when the candidate saves over 64 tokens and at least 20%. The hook keeps HTML tags and attributes, factors verified CSS sequences into ranges and may show uniform JSON records as columns and rows. Whitespace and literal formatting can change. Launch a client with `ENVFOLD_OFF=1` for raw outputs.
+- Codex and Gemini CLI use post-execution feedback to replace the original result. Clients may show a blocked-result notice. Nested code-mode calls can reject the feedback. No hook authorizes, modifies or prevents execution of the underlying command. Codex may log compact results as error text. Disable automatic mode when working with sensitive output.
+- When Antigravity CLI truncates a successful command, the hook can read that step’s own output.txt (up to 1 MiB) under ~/.gemini/antigravity-cli/brain. It checks the conversation, step, file and preview before using it. The compact result can include text missing from the preview. Use `ENVFOLD_RAW=1` in the command or start the client with `ENVFOLD_OFF=1` to bypass it.
 - Runtime files live in `~/.envfold/auto`. A local count log records client names and token counts only, capped at about 1 MiB. Status reports configuration and rewrite counts separately. Client trust and model billing are outside those counts.
 - The installer does not affect standalone ChatGPT, Claude or Gemini chat apps, browser chats or unrelated API traffic. For clients you develop, use the SDK or proxy below.
 
@@ -53,7 +56,7 @@ npx --yes github:QuietJ00/envfold#v0.5.0 uninstall
 Envfold sits between a tool and the next inference request. A user asks the agent a normal question. The app runs its tools, Envfold shortens eligible observations locally and the model receives the result. No extra inference step. Choose one integration below.
 
 ```sh
-npm install github:QuietJ00/envfold#v0.5.0
+npm install github:QuietJ00/envfold#v0.6.0
 ```
 
 ### Wrap any text tool
@@ -140,7 +143,7 @@ Without dry-run the question and selected observations go to the provider and ma
 Use Node.js 22.13+ and npm. The browser demo also works by opening the release HTML file directly. No model, telemetry or API key required.
 
 ```sh
-npm install -g github:QuietJ00/envfold#v0.5.0
+npm install -g github:QuietJ00/envfold#v0.6.0
 echo '<button id="pay">Place order</button>' | envfold -
 envfold . --budget 400 --goal "package"
 envfold studio
@@ -201,7 +204,7 @@ A module can export a default function accepting a target string and returning a
 
 ### JavaScript
 
-Install locally with `npm install github:QuietJ00/envfold#v0.5.0`. Import from `envfold/core` for bundlers in the browser.
+Install locally with `npm install github:QuietJ00/envfold#v0.6.0`. Import from `envfold/core` for bundlers in the browser.
 
 ```js
 import { frame, inspect, track } from 'envfold'

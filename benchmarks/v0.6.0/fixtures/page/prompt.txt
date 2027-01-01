@@ -1,0 +1,1 @@
+Run the shell command cat sample.txt exactly once to read the file. Do not use other tools or edit files. Return only one JSON object with these keys: total (numeric dollar amount), action (exact submit button label), required (array of all required input labels). Use null for unavailable data.

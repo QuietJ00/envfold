@@ -1,0 +1,1 @@
+Run the shell command cat sample.txt exactly once to read the file. Do not use other tools or edit files. Return only one JSON object with these keys: warning (warning code), node (node name), accepted (number), rejected (number). Use null for unavailable data.
